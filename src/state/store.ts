@@ -638,47 +638,67 @@ export class WorkbookStore {
     const sheet = this.getActiveSheet();
     const prev = getColumnMeta(sheet, col);
     if (prev?.width === Math.round(width)) return;
-    this.runStructuralMutation(() => {
-      setColumnMeta(sheet, col, { ...(prev ?? {}), width });
-    });
+    this.runStructuralMutation(
+      () => {
+        setColumnMeta(sheet, col, { ...(prev ?? {}), width });
+      },
+      "structure",
+      true,
+    );
   }
 
   setColumnFormat(col: number, format: CellFormat | undefined): void {
     const sheet = this.getActiveSheet();
     const prev = getColumnMeta(sheet, col);
-    this.runStructuralMutation(() => {
-      setColumnMeta(sheet, col, { ...(prev ?? {}), format });
-    });
+    this.runStructuralMutation(
+      () => {
+        setColumnMeta(sheet, col, { ...(prev ?? {}), format });
+      },
+      "structure",
+      true,
+    );
   }
 
   setColumnAlign(col: number, align: CellAlign | undefined): void {
     const sheet = this.getActiveSheet();
     const prev = getColumnMeta(sheet, col);
-    this.runStructuralMutation(() => {
-      setColumnMeta(sheet, col, { ...(prev ?? {}), align });
-    });
+    this.runStructuralMutation(
+      () => {
+        setColumnMeta(sheet, col, { ...(prev ?? {}), align });
+      },
+      "structure",
+      true,
+    );
   }
 
   setRowHeight(row: number, height: number): void {
     const sheet = this.getActiveSheet();
     const prev = sheet.rows?.[String(row)];
-    this.runStructuralMutation(() => {
-      setRowMeta(sheet, row, { ...(prev ?? {}), height });
-    });
+    this.runStructuralMutation(
+      () => {
+        setRowMeta(sheet, row, { ...(prev ?? {}), height });
+      },
+      "structure",
+      true,
+    );
   }
 
   setFrozen(frozenRows?: number, frozenCols?: number): void {
     const sheet = this.getActiveSheet();
-    this.runStructuralMutation(() => {
-      if (frozenRows !== undefined) {
-        if (frozenRows <= 0) delete sheet.frozenRows;
-        else sheet.frozenRows = Math.min(frozenRows, sheet.rowCount - 1);
-      }
-      if (frozenCols !== undefined) {
-        if (frozenCols <= 0) delete sheet.frozenCols;
-        else sheet.frozenCols = Math.min(frozenCols, sheet.colCount - 1);
-      }
-    });
+    this.runStructuralMutation(
+      () => {
+        if (frozenRows !== undefined) {
+          if (frozenRows <= 0) delete sheet.frozenRows;
+          else sheet.frozenRows = Math.min(frozenRows, sheet.rowCount - 1);
+        }
+        if (frozenCols !== undefined) {
+          if (frozenCols <= 0) delete sheet.frozenCols;
+          else sheet.frozenCols = Math.min(frozenCols, sheet.colCount - 1);
+        }
+      },
+      "structure",
+      true,
+    );
   }
 
   insertRows(atRow: number, count = 1): void {
@@ -1147,6 +1167,7 @@ export class WorkbookStore {
   private runStructuralMutation(
     fn: () => void,
     eventType: StoreEventType = "structure",
+    skipFormulaRebuild = false,
   ): void {
     const beforeWb = cloneWorkbook(this.workbook);
     const beforeSel = this.captureSelection();
@@ -1161,7 +1182,9 @@ export class WorkbookStore {
       afterSelection: afterSel,
     });
     this.dirty = true;
-    this.engine.rebuild(this.workbook);
+    if (!skipFormulaRebuild) {
+      this.engine.rebuild(this.workbook);
+    }
     this.emit({ type: eventType });
   }
 

@@ -1,4 +1,4 @@
-import { App, Component, Platform } from "obsidian";
+import { App, Component, Platform, setIcon } from "obsidian";
 import {
   formatCellValue,
   resolveEffectiveAlign,
@@ -43,6 +43,8 @@ export interface GridCallbacks {
 
 const ROW_HEADER_WIDTH = 44;
 const COL_HEADER_HEIGHT = 28;
+const ADD_BTN_COL_WIDTH = 34;
+const ADD_BTN_ROW_HEIGHT = 30;
 const OVERSCAN_ROWS = 5;
 const OVERSCAN_COLS = 2;
 
@@ -59,6 +61,9 @@ export class VirtualGrid extends Component {
   private activeBoxEl: HTMLElement;
   private fillHandleEl: HTMLElement;
   private fillPreviewEl: HTMLElement;
+  private resizeGuideEl: HTMLElement;
+  private addColBtnEl: HTMLButtonElement;
+  private addRowBtnEl: HTMLButtonElement;
   private editorEl: HTMLInputElement;
 
   private colOffsets = new Float64Array(0);
@@ -81,6 +86,7 @@ export class VirtualGrid extends Component {
   private dragResizeCol = -1;
   private dragResizeStartX = 0;
   private dragResizeInitialWidth = DEFAULT_COL_WIDTH;
+  private dragResizePreviewWidth = DEFAULT_COL_WIDTH;
   private dragFillSource: CellRange | null = null;
   private dragFillTarget: CellRange | null = null;
 
@@ -130,6 +136,7 @@ export class VirtualGrid extends Component {
     this.cellsLayerEl = this.sizerEl.createDiv({ cls: "os-cells-layer" });
     this.selectionEl = this.sizerEl.createDiv({ cls: "os-selection-box os-hidden" });
     this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
+    this.resizeGuideEl = this.sizerEl.createDiv({ cls: "os-col-resize-guide os-hidden" });
     this.activeBoxEl = this.sizerEl.createDiv({ cls: "os-active-box" });
     this.fillHandleEl = this.activeBoxEl.createDiv({
       cls: "os-fill-handle",
@@ -138,6 +145,29 @@ export class VirtualGrid extends Component {
 
     this.colHeadersEl = this.sizerEl.createDiv({ cls: "os-col-headers" });
     this.rowHeadersEl = this.sizerEl.createDiv({ cls: "os-row-headers" });
+
+    this.addColBtnEl = this.colHeadersEl.createEl("button", {
+      cls: "clickable-icon os-add-col-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Add column",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    const addColIcon = this.addColBtnEl.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(addColIcon, "plus");
+
+    this.addRowBtnEl = this.rowHeadersEl.createEl("button", {
+      cls: "clickable-icon os-add-row-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Add row",
+        "data-tooltip-position": "right",
+      },
+    });
+    const addRowIcon = this.addRowBtnEl.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(addRowIcon, "plus");
+
     this.cornerEl = this.sizerEl.createDiv({
       cls: "os-corner",
       attr: {
@@ -437,6 +467,24 @@ export class VirtualGrid extends Component {
       this.viewportEl.focus({ preventScroll: true });
     });
 
+    this.registerDomEvent(this.addColBtnEl, "click", (evt) => {
+      evt.stopPropagation();
+      this.commitEdit();
+      const nextCol = this.store.getActiveSheet().colCount;
+      this.store.insertCols(nextCol, 1);
+      this.store.setSelection({ row: this.store.getActiveCell().row, col: nextCol });
+      this.scrollCellIntoView({ row: this.store.getActiveCell().row, col: nextCol });
+    });
+
+    this.registerDomEvent(this.addRowBtnEl, "click", (evt) => {
+      evt.stopPropagation();
+      this.commitEdit();
+      const nextRow = this.store.getActiveSheet().rowCount;
+      this.store.insertRows(nextRow, 1);
+      this.store.setSelection({ row: nextRow, col: this.store.getActiveCell().col });
+      this.scrollCellIntoView({ row: nextRow, col: this.store.getActiveCell().col });
+    });
+
     this.registerDomEvent(this.viewportEl, "pointerdown", (evt) => {
       this.handlePointerDown(evt);
     });
@@ -584,6 +632,8 @@ export class VirtualGrid extends Component {
         this.dragResizeCol = col;
         this.dragResizeStartX = evt.clientX;
         this.dragResizeInitialWidth = this.getColWidth(col);
+        this.dragResizePreviewWidth = this.dragResizeInitialWidth;
+        this.updateResizeGuide();
       }
       return;
     }
@@ -672,8 +722,13 @@ export class VirtualGrid extends Component {
 
     if (this.dragMode === "resize-col") {
       const delta = evt.clientX - this.dragResizeStartX;
-      const nextWidth = Math.max(48, Math.min(800, this.dragResizeInitialWidth + delta));
-      this.store.setColumnWidth(this.dragResizeCol, nextWidth);
+      const nextWidth = Math.round(
+        clamp(this.dragResizeInitialWidth + delta, 48, 800),
+      );
+      if (nextWidth !== this.dragResizePreviewWidth) {
+        this.dragResizePreviewWidth = nextWidth;
+        this.applyLiveColumnResizePreview();
+      }
       return;
     }
 
@@ -715,6 +770,17 @@ export class VirtualGrid extends Component {
 
   private handlePointerUp(): void {
     this.clearLongPress();
+    if (this.dragMode === "resize-col" && this.dragResizeCol >= 0) {
+      const col = this.dragResizeCol;
+      const finalWidth = this.dragResizePreviewWidth;
+      this.resizeGuideEl.addClass("os-hidden");
+      this.dragMode = "none";
+      this.dragResizeCol = -1;
+      if (finalWidth !== this.dragResizeInitialWidth) {
+        this.store.setColumnWidth(col, finalWidth);
+      }
+      return;
+    }
     if (this.dragMode === "fill" && this.dragFillSource && this.dragFillTarget) {
       this.fillPreviewEl.addClass("os-hidden");
       this.store.fillRange(this.dragFillSource, this.dragFillTarget);
@@ -723,6 +789,37 @@ export class VirtualGrid extends Component {
     this.dragResizeCol = -1;
     this.dragFillSource = null;
     this.dragFillTarget = null;
+  }
+
+  private applyLiveColumnResizePreview(): void {
+    const col = this.dragResizeCol;
+    if (col < 0) return;
+    const prevWidth = this.getColWidth(col);
+    const diff = this.dragResizePreviewWidth - prevWidth;
+    if (diff === 0) return;
+
+    for (let c = col + 1; c < this.colOffsets.length; c++) {
+      this.colOffsets[c] = (this.colOffsets[c] ?? 0) + diff;
+    }
+    this.totalWidth += diff;
+    this.sizerEl.setCssProps({
+      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
+    });
+    this.updateResizeGuide();
+    this.scheduleRender();
+  }
+
+  private updateResizeGuide(): void {
+    if (this.dragResizeCol < 0) {
+      this.resizeGuideEl.addClass("os-hidden");
+      return;
+    }
+    const x =
+      this.getRowHeaderWidth() +
+      this.getColLeft(this.dragResizeCol) +
+      this.getColWidth(this.dragResizeCol);
+    this.resizeGuideEl.removeClass("os-hidden");
+    this.resizeGuideEl.setCssProps({ "--os-x": `${x}px` });
   }
 
   private handleGridKeyDown(evt: KeyboardEvent): void {
@@ -977,8 +1074,8 @@ export class VirtualGrid extends Component {
     this.totalHeight = y;
 
     this.sizerEl.setCssProps({
-      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth()}px`,
-      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight()}px`,
+      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
+      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight() + ADD_BTN_ROW_HEIGHT}px`,
     });
   }
 
@@ -1009,8 +1106,8 @@ export class VirtualGrid extends Component {
 
   private clearRenderedCaches(): void {
     this.cellsLayerEl.empty();
-    this.colHeadersEl.empty();
-    this.rowHeadersEl.empty();
+    for (const el of this.renderedColHeaders.values()) el.remove();
+    for (const el of this.renderedRowHeaders.values()) el.remove();
     this.renderedCells.clear();
     this.renderedColHeaders.clear();
     this.renderedRowHeaders.clear();
@@ -1135,6 +1232,10 @@ export class VirtualGrid extends Component {
         "--os-w": `${this.getColWidth(col)}px`,
       });
     }
+
+    this.addColBtnEl.setCssProps({
+      "--os-x": `${rowHdrW + this.totalWidth}px`,
+    });
   }
 
   private renderRowHeaders(
@@ -1172,6 +1273,10 @@ export class VirtualGrid extends Component {
         "--os-h": `${this.getRowHeight(row)}px`,
       });
     }
+
+    this.addRowBtnEl.setCssProps({
+      "--os-y": `${colHdrH + this.totalHeight}px`,
+    });
   }
 
   private renderCells(

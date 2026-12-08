@@ -642,6 +642,7 @@
   flex: 1 1 auto;
   min-block-size: 0;
   min-inline-size: 0;
+  contain: layout style paint;
 }
 
 .os-grid-viewport {
@@ -790,6 +791,70 @@
   position: absolute;
   inset: 0;
   z-index: 1;
+  contain: layout style paint;
+}
+
+.os-col-resize-guide {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  transform: translate3d(var(--os-x, 0px), 0, 0);
+  background-color: var(--os-accent);
+  pointer-events: none;
+  z-index: 28;
+}
+
+.os-add-col-btn {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 32px;
+  block-size: 28px;
+  transform: translate3d(var(--os-x, 0px), 0, 0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: var(--os-header-bg);
+  border-inline-end: 1px solid var(--os-border);
+  border-block-end: 1px solid var(--os-border);
+  color: var(--text-muted);
+}
+
+.os-add-col-btn:hover {
+  background: var(--os-header-hover);
+  color: var(--text-normal);
+}
+
+.os-add-row-btn {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 44px;
+  block-size: 28px;
+  transform: translate3d(0, var(--os-y, 0px), 0);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: 0;
+  background: var(--os-header-bg);
+  border-inline-end: 1px solid var(--os-border);
+  border-block-end: 1px solid var(--os-border);
+  color: var(--text-muted);
+}
+
+.os-add-row-btn:hover {
+  background: var(--os-header-hover);
+  color: var(--text-normal);
+}
+
+.os-add-col-btn svg,
+.os-add-row-btn svg {
+  inline-size: 14px;
+  block-size: 14px;
 }
 
 .os-cell {
