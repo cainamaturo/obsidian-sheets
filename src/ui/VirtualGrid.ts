@@ -427,31 +427,31 @@ export class VirtualGrid extends Component {
     });
 
     this.registerDomEvent(this.viewportEl, "dblclick", (evt) => {
-      const target = getEventHtmlElement(evt);
+      const target = getEventElement(evt);
       if (!target) return;
 
       const resizeEl = target.closest(".os-col-resize");
-      if (resizeEl instanceof HTMLElement) {
-        const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
+      if (resizeEl) {
+        const col = Number.parseInt(resizeEl.getAttribute("data-col") ?? "-1", 10);
         if (col >= 0) this.autoFitColumn(col);
         return;
       }
 
       const cellEl = target.closest(".os-cell");
-      if (cellEl instanceof HTMLElement) {
+      if (cellEl) {
         const coord = this.readCellDataset(cellEl);
         if (coord) this.startEdit(coord);
       }
     });
 
     this.registerDomEvent(this.viewportEl, "contextmenu", (evt) => {
-      const target = getEventHtmlElement(evt);
+      const target = getEventElement(evt);
       if (!target) return;
 
       const colHdr = target.closest(".os-col-header");
-      if (colHdr instanceof HTMLElement) {
+      if (colHdr) {
         evt.preventDefault();
-        const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
+        const col = Number.parseInt(colHdr.getAttribute("data-col") ?? "-1", 10);
         if (col >= 0) {
           this.store.selectColumn(col);
           this.callbacks.onOpenColMenu?.(evt, col);
@@ -460,9 +460,9 @@ export class VirtualGrid extends Component {
       }
 
       const rowHdr = target.closest(".os-row-header");
-      if (rowHdr instanceof HTMLElement) {
+      if (rowHdr) {
         evt.preventDefault();
-        const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
+        const row = Number.parseInt(rowHdr.getAttribute("data-row") ?? "-1", 10);
         if (row >= 0) {
           this.store.selectRow(row);
           this.callbacks.onOpenRowMenu?.(evt, row);
@@ -471,7 +471,7 @@ export class VirtualGrid extends Component {
       }
 
       const cellEl = target.closest(".os-cell");
-      if (cellEl instanceof HTMLElement) {
+      if (cellEl) {
         evt.preventDefault();
         const coord = this.readCellDataset(cellEl);
         if (coord) {
@@ -521,7 +521,7 @@ export class VirtualGrid extends Component {
     this.registerDomEvent(this.editorEl, "blur", (evt) => {
       if (!this.isEditing) return;
       // Keep edit open if focus moved to formula bar or mobile formula keys
-      const related = asHtmlElement(evt.relatedTarget);
+      const related = asElement(evt.relatedTarget);
       if (
         related &&
         (related.closest(".os-formula-bar") || related.closest(".os-mobile-bar"))
@@ -533,7 +533,7 @@ export class VirtualGrid extends Component {
   }
 
   private handlePointerDown(evt: PointerEvent): void {
-    const target = getEventHtmlElement(evt);
+    const target = getEventElement(evt);
     if (!target) return;
     if (evt.button !== 0 && evt.pointerType === "mouse") return;
 
@@ -553,9 +553,9 @@ export class VirtualGrid extends Component {
 
     // Column resize drag
     const resizeEl = target.closest(".os-col-resize");
-    if (resizeEl instanceof HTMLElement) {
+    if (resizeEl) {
       evt.preventDefault();
-      const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
+      const col = Number.parseInt(resizeEl.getAttribute("data-col") ?? "-1", 10);
       if (col >= 0) {
         this.dragMode = "resize-col";
         this.dragResizeCol = col;
@@ -567,8 +567,8 @@ export class VirtualGrid extends Component {
 
     // Column header click
     const colHdr = target.closest(".os-col-header");
-    if (colHdr instanceof HTMLElement) {
-      const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
+    if (colHdr) {
+      const col = Number.parseInt(colHdr.getAttribute("data-col") ?? "-1", 10);
       if (col >= 0) {
         this.commitEdit();
         this.store.selectColumn(col, evt.shiftKey);
@@ -579,8 +579,8 @@ export class VirtualGrid extends Component {
 
     // Row header click
     const rowHdr = target.closest(".os-row-header");
-    if (rowHdr instanceof HTMLElement) {
-      const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
+    if (rowHdr) {
+      const row = Number.parseInt(rowHdr.getAttribute("data-row") ?? "-1", 10);
       if (row >= 0) {
         this.commitEdit();
         this.store.selectRow(row, evt.shiftKey);
@@ -591,7 +591,7 @@ export class VirtualGrid extends Component {
 
     // Cell click/tap
     const cellEl = target.closest(".os-cell");
-    if (!(cellEl instanceof HTMLElement)) return;
+    if (!cellEl) return;
     const coord = this.readCellDataset(cellEl);
     if (!coord) return;
 
@@ -1379,9 +1379,9 @@ export class VirtualGrid extends Component {
     return { row, col };
   }
 
-  private readCellDataset(el: HTMLElement): CellCoord | null {
-    const row = Number.parseInt(el.dataset.row ?? "-1", 10);
-    const col = Number.parseInt(el.dataset.col ?? "-1", 10);
+  private readCellDataset(el: Element): CellCoord | null {
+    const row = Number.parseInt(el.getAttribute("data-row") ?? "-1", 10);
+    const col = Number.parseInt(el.getAttribute("data-col") ?? "-1", 10);
     if (row < 0 || col < 0) return null;
     return { row, col };
   }
@@ -1423,15 +1423,19 @@ function clamp(n: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, n));
 }
 
-function getEventHtmlElement(evt: UIEvent): HTMLElement | null {
+function getEventElement(evt: UIEvent): Element | null {
   const node = evt.targetNode;
   if (!node) return null;
-  if (node instanceof HTMLElement) return node;
+  if (node.nodeType === Node.ELEMENT_NODE) return node as Element;
   return node.parentElement;
 }
 
-function asHtmlElement(target: EventTarget | null): HTMLElement | null {
-  return target instanceof HTMLElement ? target : null;
+function asElement(target: EventTarget | null): Element | null {
+  if (!target || typeof target !== "object" || !("nodeType" in target)) {
+    return null;
+  }
+  const node = target as Node;
+  return node.nodeType === Node.ELEMENT_NODE ? (node as Element) : null;
 }
 
 export { DEFAULT_ROW_HEIGHT };

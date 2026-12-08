@@ -1,4 +1,4 @@
-import { Component } from "obsidian";
+import { Component, setIcon } from "obsidian";
 import { FUNCTION_CATALOG, type FunctionDoc } from "../formula/functions";
 import { formatRangeAddress } from "../model/address";
 import type { WorkbookStore } from "../state/store";
@@ -23,16 +23,16 @@ export class FormulaBar extends Component {
       text: "A1",
       attr: { "aria-label": "Selected cell address" },
     });
-    this.barEl.createSpan({
+    const fxEl = this.barEl.createSpan({
       cls: "os-fx-badge",
-      text: "fx",
       attr: { "aria-hidden": "true" },
     });
+    setIcon(fxEl, "function-square");
     this.inputEl = this.barEl.createEl("input", {
       type: "text",
       cls: "os-formula-input",
       attr: {
-        placeholder: "Enter value or formula (=SUM(A1:A10))",
+        placeholder: "Enter value or formula",
         "aria-label": "Formula bar",
         autocomplete: "off",
         spellcheck: "false",
@@ -88,8 +88,11 @@ export class FormulaBar extends Component {
     this.registerDomEvent(this.inputEl, "blur", (evt) => {
       const related = evt.relatedTarget;
       if (
-        related instanceof HTMLElement &&
-        related.closest(".os-fn-hint")
+        related &&
+        typeof related === "object" &&
+        "nodeType" in related &&
+        (related as Node).nodeType === Node.ELEMENT_NODE &&
+        (related as Element).closest(".os-fn-hint")
       ) {
         return;
       }

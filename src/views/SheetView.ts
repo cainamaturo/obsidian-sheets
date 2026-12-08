@@ -23,6 +23,7 @@ import {
   openColumnContextMenu,
   openRowContextMenu,
 } from "../ui/menus";
+import { MobileBar } from "../ui/MobileBar";
 import { SheetTabs } from "../ui/SheetTabs";
 import { SheetToolbar } from "../ui/SheetToolbar";
 import { VirtualGrid } from "../ui/VirtualGrid";
@@ -39,6 +40,7 @@ export class SheetView extends TextFileView {
   private findBar: FindBar | null = null;
   private grid: VirtualGrid | null = null;
   private sheetTabs: SheetTabs | null = null;
+  private mobileBar: MobileBar | null = null;
   private canSave = false;
   private lastSerialized = "";
   private saveTimer: number | null = null;
@@ -283,6 +285,7 @@ export class SheetView extends TextFileView {
     const findHost = this.rootEl.createDiv({ cls: "os-find-host" });
     const gridHost = this.rootEl.createDiv({ cls: "os-grid-host" });
     const tabsHost = this.rootEl.createDiv({ cls: "os-tabs-host" });
+    const mobileHost = this.rootEl.createDiv({ cls: "os-mobile-host" });
 
     this.grid = new VirtualGrid(gridHost, this.app, this.store, {
       getFormatOptions: () => settingsToFormatOptions(this.plugin.settings),
@@ -291,6 +294,7 @@ export class SheetView extends TextFileView {
         this.plugin.settings.rowDensity === "compact" ? 26 : 32,
       onEditStateChange: (editing) => {
         this.formulaBar?.onGridEditStateChange(editing);
+        this.mobileBar?.onEditStateChange(editing.active);
       },
       onOpenCellMenu: (evt, coord) => {
         if (!this.store || !this.grid) return;
@@ -354,14 +358,27 @@ export class SheetView extends TextFileView {
       }),
     );
 
+    this.mobileBar = new MobileBar(mobileHost, this.store, this.grid, {
+      getDefaultCurrency: () => this.plugin.settings.defaultCurrency,
+      getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
+      onCopyMarkdown: () => {
+        void this.copySelectionAsMarkdown();
+      },
+    });
+
     this.addChild(this.toolbar);
     this.addChild(this.formulaBar);
     this.addChild(this.findBar);
     this.addChild(this.grid);
     this.addChild(this.sheetTabs);
+    this.addChild(this.mobileBar);
   }
 
   private teardownUI(): void {
+    if (this.mobileBar) {
+      this.removeChild(this.mobileBar);
+      this.mobileBar = null;
+    }
     if (this.toolbar) {
       this.removeChild(this.toolbar);
       this.toolbar = null;

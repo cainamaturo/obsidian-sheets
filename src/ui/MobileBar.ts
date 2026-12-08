@@ -1,0 +1,201 @@
+import { Component, Menu, setIcon } from "obsidian";
+import type { WorkbookStore } from "../state/store";
+import {
+  insertAutoSum,
+  openCellContextMenu,
+  openColorMenu,
+  openFormatMenu,
+} from "./menus";
+import type { VirtualGrid } from "./VirtualGrid";
+
+export interface MobileBarCallbacks {
+  getDefaultCurrency: () => string;
+  getDefaultDecimals: () => number;
+  onCopyMarkdown: () => void;
+}
+
+const FORMULA_KEYS = [
+  "=",
+  "SUM(",
+  "AVERAGE(",
+  "(",
+  ")",
+  ":",
+  ",",
+  "+",
+  "-",
+  "*",
+  "/",
+  "$",
+];
+
+/**
+ * Touch-first bottom action bar shown on Obsidian Mobile and coarse-pointer devices.
+ * Browse mode prevents accidental keyboard popups while scrolling;
+ * Edit mode reveals formula quick-keys and thumb-friendly Cancel / Done controls.
+ */
+export class MobileBar extends Component {
+  private barEl: HTMLElement;
+  private browseRowEl: HTMLElement;
+  private editRowEl: HTMLElement;
+
+  constructor(
+    containerEl: HTMLElement,
+    private readonly store: WorkbookStore,
+    private readonly grid: VirtualGrid,
+    private readonly callbacks: MobileBarCallbacks,
+  ) {
+    super();
+    this.barEl = containerEl.createDiv({
+      cls: "os-mobile-bar",
+      attr: { role: "toolbar", "aria-label": "Mobile spreadsheet actions" },
+    });
+    this.browseRowEl = this.barEl.createDiv({ cls: "os-mobile-row" });
+    this.editRowEl = this.barEl.createDiv({ cls: "os-mobile-edit-row os-hidden" });
+  }
+
+  override onload(): void {
+    this.buildBrowseRow();
+    this.buildEditRow();
+  }
+
+  onEditStateChange(active: boolean): void {
+    this.browseRowEl.toggleClass("os-hidden", active);
+    this.editRowEl.toggleClass("os-hidden", !active);
+  }
+
+  private buildBrowseRow(): void {
+    this.makeBtn(this.browseRowEl, "pencil", "Edit", () => {
+      this.grid.startEdit();
+    });
+    this.makeBtn(this.browseRowEl, "sigma", "SUM", () => {
+      insertAutoSum(this.store, this.grid);
+    });
+    this.makeBtn(this.browseRowEl, "list-plus", "Row", () => {
+      const active = this.store.getActiveCell();
+      this.store.insertRows(active.row + 1, 1);
+      this.store.setSelection({ row: active.row + 1, col: active.col });
+    });
+    this.makeBtn(this.browseRowEl, "palette", "Style", (evt) => {
+      this.openMobileStyleMenu(evt);
+    });
+    this.makeBtn(this.browseRowEl, "ellipsis", "More", (evt) => {
+      openCellContextMenu(
+        evt,
+        this.store,
+        this.grid,
+        this.store.getActiveCell(),
+        this.callbacks.onCopyMarkdown,
+      );
+    });
+  }
+
+  private buildEditRow(): void {
+    const keysEl = this.editRowEl.createDiv({ cls: "os-mobile-keys" });
+    for (const token of FORMULA_KEYS) {
+      const chip = keysEl.createEl("button", {
+        cls: "os-mobile-key",
+        text: token,
+        attr: {
+          type: "button",
+          "aria-label": `Insert ${token}`,
+        },
+      });
+      // Prevent blur of active cell editor on touch tap
+      this.registerDomEvent(chip, "pointerdown", (evt) => {
+        evt.preventDefault();
+      });
+      this.registerDomEvent(chip, "click", () => {
+        this.grid.insertTextIntoEditor(token);
+      });
+    }
+
+    const actionsEl = this.editRowEl.createDiv({ cls: "os-mobile-edit-actions" });
+
+    const cancelBtn = actionsEl.createEl("button", {
+      cls: "os-mobile-btn",
+      attr: { type: "button", "aria-label": "Cancel edit" },
+    });
+    const cancelIcon = cancelBtn.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(cancelIcon, "x");
+    this.registerDomEvent(cancelBtn, "pointerdown", (evt) => evt.preventDefault());
+    this.registerDomEvent(cancelBtn, "click", () => this.grid.cancelEdit());
+
+    const doneBtn = actionsEl.createEl("button", {
+      cls: "os-mobile-btn mod-cta",
+      attr: { type: "button", "aria-label": "Apply edit" },
+    });
+    const doneIcon = doneBtn.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(doneIcon, "check");
+    this.registerDomEvent(doneBtn, "pointerdown", (evt) => evt.preventDefault());
+    this.registerDomEvent(doneBtn, "click", () => this.grid.commitEdit("down"));
+  }
+
+  private makeBtn(
+    parent: HTMLElement,
+    icon: string,
+    label: string,
+    onClick: (evt: MouseEvent) => void,
+  ): void {
+    const btn = parent.createEl("button", {
+      cls: "os-mobile-btn",
+      attr: { type: "button", "aria-label": label },
+    });
+    const iconEl = btn.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(iconEl, icon);
+    btn.createSpan({ cls: "os-mobile-label", text: label });
+    this.registerDomEvent(btn, "click", onClick);
+  }
+
+  private openMobileStyleMenu(evt: MouseEvent): void {
+    const active = this.store.getActiveCell();
+    const s = this.store.getCellData(active.row, active.col)?.s;
+    const menu = new Menu();
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Bold")
+        .setIcon("bold")
+        .setChecked(Boolean(s?.bold))
+        .onClick(() =>
+          this.store.updateRangeStyle((cur) => ({
+            ...(cur ?? {}),
+            bold: !cur?.bold,
+          })),
+        ),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Italic")
+        .setIcon("italic")
+        .setChecked(Boolean(s?.italic))
+        .onClick(() =>
+          this.store.updateRangeStyle((cur) => ({
+            ...(cur ?? {}),
+            italic: !cur?.italic,
+          })),
+        ),
+    );
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle("Number format...")
+        .setIcon("hash")
+        .onClick(() =>
+          openFormatMenu(
+            evt,
+            this.store,
+            this.callbacks.getDefaultCurrency(),
+            this.callbacks.getDefaultDecimals(),
+          ),
+        ),
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Background color...")
+        .setIcon("palette")
+        .onClick(() => openColorMenu(evt, this.store)),
+    );
+    menu.showAtMouseEvent(evt);
+  }
+}

@@ -345,6 +345,129 @@
   }
 }
 
+/* Mobile-first touch bar & safe-area ergonomics */
+.os-mobile-host {
+  display: none;
+  flex: 0 0 auto;
+  border-block-start: 1px solid var(--os-border);
+  background-color: var(--background-secondary);
+}
+
+.is-mobile .os-mobile-host {
+  display: block;
+}
+
+@media (pointer: coarse) {
+  .os-mobile-host {
+    display: block;
+  }
+}
+
+.is-mobile .os-toolbar-host {
+  display: none;
+}
+
+.is-mobile .os-grid-viewport {
+  scroll-padding-bottom: calc(3.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.os-mobile-bar {
+  padding-inline: var(--size-4-2);
+  padding-block-start: var(--size-2-1);
+  padding-block-end: max(var(--size-2-2), env(safe-area-inset-bottom, 0px));
+}
+
+.os-mobile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: var(--size-2-1);
+}
+
+.os-mobile-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-2-1);
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0 var(--size-4-2);
+  border: none;
+  border-radius: var(--radius-s);
+  background-color: transparent;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.os-mobile-btn:active {
+  background-color: var(--background-modifier-hover);
+}
+
+.os-mobile-btn.mod-cta {
+  background-color: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.os-mobile-label {
+  font-size: var(--font-ui-smaller);
+}
+
+.os-mobile-edit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.os-mobile-keys {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-inline-size: 0;
+}
+
+.os-mobile-key {
+  flex: 0 0 auto;
+  min-inline-size: 40px;
+  min-block-size: 38px;
+  padding: 0 var(--size-4-2);
+  border: 1px solid var(--os-border);
+  border-radius: var(--radius-s);
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+  box-shadow: none;
+}
+
+.os-mobile-key:active {
+  background-color: var(--os-accent-tint);
+  border-color: var(--os-accent);
+}
+
+.os-mobile-edit-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--size-2-1);
+}
+
+.os-fx-badge {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+}
+
+.os-fx-badge svg {
+  inline-size: 15px;
+  block-size: 15px;
+}
+
 /* Grid host & viewport */
 .os-grid-host {
   position: relative;

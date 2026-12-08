@@ -45,7 +45,7 @@ export class SheetTabs extends Component {
       cls: "os-status-summary os-hidden",
       attr: {
         type: "button",
-        "aria-label": "Selection summary (click to copy sum)",
+        "aria-label": "Selection summary (click to copy total)",
         "data-tooltip-position": "top",
       },
     });
