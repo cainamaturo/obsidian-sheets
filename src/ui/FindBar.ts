@@ -125,7 +125,7 @@ export class FindBar extends Component {
     onClick: () => void,
   ): HTMLButtonElement {
     const btn = this.barEl.createEl("button", {
-      cls: "os-tb-btn",
+      cls: "clickable-icon os-tb-btn",
       attr: { type: "button", "aria-label": label },
     });
     const span = btn.createSpan({ attr: { "aria-hidden": "true" } });

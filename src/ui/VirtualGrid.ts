@@ -170,7 +170,9 @@ export class VirtualGrid extends Component {
     this.resizeObserver = new ResizeObserver(() => {
       this.scheduleRender();
     });
+    this.resizeObserver.observe(this.containerEl);
     this.resizeObserver.observe(this.viewportEl);
+    this.scheduleRender();
     this.register(() => {
       this.resizeObserver?.disconnect();
       this.resizeObserver = null;
@@ -1267,7 +1269,9 @@ export class VirtualGrid extends Component {
     if (s?.bg) el.addClass(`os-bg-${s.bg}`);
     if (s?.fg) el.addClass(`os-fg-${s.fg}`);
 
-    renderCellDisplayContent(el, display, this.app, sourcePath);
+    el.empty();
+    const inner = el.createSpan({ cls: "os-cell-inner" });
+    renderCellDisplayContent(inner, display, this.app, sourcePath);
   }
 
   private updateHeaderHighlights(): void {

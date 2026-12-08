@@ -35,10 +35,6 @@
   }
 }
 
-.os-hidden {
-  display: none;
-}
-
 .os-hide-formula-bar .os-formula-host {
   display: none;
 }
@@ -161,7 +157,7 @@
   user-select: none;
 }
 
-.os-formula-input {
+.os-sheet-root input.os-formula-input {
   flex: 1 1 auto;
   min-inline-size: 0;
   block-size: 26px;
@@ -175,7 +171,7 @@
   box-shadow: none;
 }
 
-.os-formula-input:focus {
+.os-sheet-root input.os-formula-input:focus {
   outline: none;
   background-color: var(--background-secondary);
   box-shadow: none;
@@ -585,6 +581,11 @@
   color: var(--text-error);
 }
 
+/* Utility visibility class — declared last so it overrides flex/block component rules without !important */
+.os-sheet-root .os-hidden {
+  display: none;
+}
+
 /* Grid host & viewport */
 .os-grid-host {
   position: relative;
@@ -758,10 +759,21 @@
   background-color: var(--os-cell-bg);
   border-inline-end: var(--table-border-width, 1px) solid var(--os-border);
   border-block-end: var(--table-border-width, 1px) solid var(--os-border);
+  overflow: hidden;
+  cursor: cell;
+}
+
+.os-cell-inner {
+  min-inline-size: 0;
+  max-inline-size: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  cursor: cell;
+}
+
+.os-cell.os-wrap .os-cell-inner {
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .os-compact .os-cell {

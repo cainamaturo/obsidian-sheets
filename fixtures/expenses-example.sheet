@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "activeSheet": "sh_expenses",
+  "sheets": [
+    {
+      "id": "sh_expenses",
+      "name": "Expenses",
+      "rowCount": 50,
+      "colCount": 5,
+      "frozenRows": 1,
+      "columns": {
+        "0": {
+          "width": 120,
+          "format": {
+            "type": "date"
+          }
+        },
+        "1": {
+          "width": 130
+        },
+        "2": {
+          "width": 230
+        },
+        "3": {
+          "width": 130,
+          "align": "right",
+          "format": {
+            "type": "currency",
+            "currency": "USD",
+            "decimals": 2
+          }
+        },
+        "4": {
+          "width": 180
+        }
+      },
+      "cells": {
+        "A1": { "v": "Date", "s": { "bold": true } },
+        "B1": { "v": "Category", "s": { "bold": true } },
+        "C1": { "v": "Description", "s": { "bold": true } },
+        "D1": { "v": "Amount", "s": { "bold": true, "align": "right" } },
+        "E1": { "v": "Notes", "s": { "bold": true } },
+        "A2": { "v": "2026-12-01" },
+        "B2": { "v": "Housing" },
+        "C2": { "v": "Monthly rent" },
+        "D2": { "v": 1200 },
+        "E2": { "v": "See [[Welcome]]" },
+        "A3": { "v": "2026-12-02" },
+        "B3": { "v": "Food" },
+        "C3": { "v": "Weekly groceries" },
+        "D3": { "v": 86.4 },
+        "A4": { "v": "2026-12-03" },
+        "B4": { "v": "Transport" },
+        "C4": { "v": "Metro card" },
+        "D4": { "v": 45 },
+        "A5": { "v": "2026-12-05" },
+        "B5": { "v": "Food" },
+        "C5": { "v": "Coffee beans" },
+        "D5": { "v": 18.5 },
+        "A6": { "v": "2026-12-06" },
+        "B6": { "v": "Utilities" },
+        "C6": { "v": "Fiber internet" },
+        "D6": { "v": 59.99 },
+        "C7": { "v": "Total", "s": { "bold": true, "bg": "green" } },
+        "D7": { "f": "=SUM(D2:D6)", "s": { "bold": true, "bg": "green" } }
+      }
+    },
+    {
+      "id": "sh_summary",
+      "name": "Summary",
+      "rowCount": 25,
+      "colCount": 3,
+      "frozenRows": 1,
+      "columns": {
+        "0": { "width": 150 },
+        "1": {
+          "width": 140,
+          "align": "right",
+          "format": {
+            "type": "currency",
+            "currency": "USD",
+            "decimals": 2
+          }
+        },
+        "2": {
+          "width": 110,
+          "align": "right",
+          "format": {
+            "type": "percent",
+            "decimals": 1
+          }
+        }
+      },
+      "cells": {
+        "A1": { "v": "Category", "s": { "bold": true } },
+        "B1": { "v": "Total", "s": { "bold": true, "align": "right" } },
+        "C1": { "v": "Share", "s": { "bold": true, "align": "right" } },
+        "A2": { "v": "Housing" },
+        "B2": { "f": "=SUMIF(Expenses!B2:B6, A2, Expenses!D2:D6)" },
+        "C2": { "f": "=IFERROR(B2/$B$6, 0)" },
+        "A3": { "v": "Food" },
+        "B3": { "f": "=SUMIF(Expenses!B2:B6, A3, Expenses!D2:D6)" },
+        "C3": { "f": "=IFERROR(B3/$B$6, 0)" },
+        "A4": { "v": "Transport" },
+        "B4": { "f": "=SUMIF(Expenses!B2:B6, A4, Expenses!D2:D6)" },
+        "C4": { "f": "=IFERROR(B4/$B$6, 0)" },
+        "A5": { "v": "Utilities" },
+        "B5": { "f": "=SUMIF(Expenses!B2:B6, A5, Expenses!D2:D6)" },
+        "C5": { "f": "=IFERROR(B5/$B$6, 0)" },
+        "A6": { "v": "Grand total", "s": { "bold": true, "bg": "blue" } },
+        "B6": { "f": "=SUM(B2:B5)", "s": { "bold": true, "bg": "blue" } },
+        "C6": { "f": "=SUM(C2:C5)", "s": { "bold": true, "bg": "blue" } }
+      }
+    }
+  ]
+}

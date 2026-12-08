@@ -114,7 +114,7 @@ export class SheetToolbar extends Component {
 
     // Format dropdown button
     this.formatBtn = this.barEl.createEl("button", {
-      cls: "os-tb-btn os-tb-format-btn",
+      cls: "clickable-icon os-tb-btn os-tb-format-btn",
       attr: {
         type: "button",
         "aria-label": "Number format",
@@ -174,7 +174,7 @@ export class SheetToolbar extends Component {
     extraCls?: string,
   ): HTMLButtonElement {
     const btn = this.barEl.createEl("button", {
-      cls: extraCls ? `os-tb-btn ${extraCls}` : "os-tb-btn",
+      cls: extraCls ? `clickable-icon os-tb-btn ${extraCls}` : "clickable-icon os-tb-btn",
       attr: {
         type: "button",
         "aria-label": label,

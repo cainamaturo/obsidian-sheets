@@ -1,18 +1,8 @@
-import type { Extension } from "@codemirror/state";
-import {
-  Decoration,
-  EditorView,
-  ViewPlugin,
-  WidgetType,
-  type DecorationSet,
-  type ViewUpdate,
-} from "@codemirror/view";
 import {
   App,
+  Component,
   MarkdownRenderChild,
   TFile,
-  editorInfoField,
-  editorLivePreviewField,
   setIcon,
 } from "obsidian";
 import {
@@ -36,7 +26,6 @@ import { renderCellDisplayContent } from "./cellContent";
 
 const MAX_EMBED_ROWS = 50;
 const MAX_EMBED_COLS = 20;
-const SHEET_EMBED_LINE_RE = /!\[\[([^\]|#]+\.sheet)(?:#([^\]|]+))?(?:\|[^\]]*)?\]\]/i;
 
 export interface ParsedSheetTarget {
   filePath: string;
@@ -44,27 +33,48 @@ export interface ParsedSheetTarget {
   range?: CellRange;
 }
 
+export interface EmbedContext {
+  app: App;
+  containerEl: HTMLElement;
+  sourcePath: string;
+}
+
+interface ObsidianEmbedRegistry {
+  isExtensionRegistered?: (ext: string) => boolean;
+  registerExtension: (
+    ext: string,
+    creator: (ctx: EmbedContext, file: TFile, subpath: string) => Component,
+  ) => void;
+  unregisterExtension: (ext: string) => void;
+}
+
+export function parseSheetSubpath(
+  filePath: string,
+  rawSubpath: string,
+): ParsedSheetTarget {
+  const cleaned = rawSubpath.replace(/^#/, "").trim();
+  if (!cleaned) return { filePath };
+
+  const bangIdx = cleaned.indexOf("!");
+  if (bangIdx === -1) {
+    const asRange = parseRangeAddress(cleaned);
+    if (asRange) return { filePath, range: asRange };
+    return { filePath, sheetName: cleaned };
+  }
+
+  const sheetName = cleaned.slice(0, bangIdx).trim() || undefined;
+  const rangeStr = cleaned.slice(bangIdx + 1).trim();
+  const range = rangeStr ? (parseRangeAddress(rangeStr) ?? undefined) : undefined;
+  return { filePath, sheetName, range };
+}
+
 export function parseSheetEmbedSrc(rawSrc: string): ParsedSheetTarget | null {
   const decoded = decodeURIComponent(rawSrc).trim();
   const hashIdx = decoded.indexOf("#");
   const filePart = (hashIdx === -1 ? decoded : decoded.slice(0, hashIdx)).trim();
   if (!filePart.toLowerCase().endsWith(".sheet")) return null;
-
-  const subpath = hashIdx === -1 ? "" : decoded.slice(hashIdx + 1).trim();
-  if (!subpath) return { filePath: filePart };
-
-  const bangIdx = subpath.indexOf("!");
-  if (bangIdx === -1) {
-    // Either a range directly (#A1:D10) or a sheet tab name (#Summary)
-    const asRange = parseRangeAddress(subpath);
-    if (asRange) return { filePath: filePart, range: asRange };
-    return { filePath: filePart, sheetName: subpath };
-  }
-
-  const sheetName = subpath.slice(0, bangIdx).trim() || undefined;
-  const rangeStr = subpath.slice(bangIdx + 1).trim();
-  const range = rangeStr ? (parseRangeAddress(rangeStr) ?? undefined) : undefined;
-  return { filePath: filePart, sheetName, range };
+  const subpath = hashIdx === -1 ? "" : decoded.slice(hashIdx + 1);
+  return parseSheetSubpath(filePart, subpath);
 }
 
 async function renderSheetEmbedInto(
@@ -100,7 +110,6 @@ async function renderSheetEmbedInto(
   const rawEndRow = target.range ? target.range.end.row : used.maxRow;
   const rawEndCol = target.range ? target.range.end.col : used.maxCol;
 
-  // Quiet embed header
   const headerEl = containerEl.createDiv({ cls: "os-embed-header" });
   const titleEl = headerEl.createSpan({ cls: "os-embed-title" });
   const iconEl = titleEl.createSpan({
@@ -114,7 +123,7 @@ async function renderSheetEmbedInto(
   });
 
   const openBtn = headerEl.createEl("button", {
-    cls: "os-embed-open-btn",
+    cls: "clickable-icon os-embed-open-btn",
     text: "Open",
     attr: { type: "button", "aria-label": `Open ${file.basename}` },
   });
@@ -222,122 +231,81 @@ export class SheetEmbedChild extends MarkdownRenderChild {
   }
 }
 
-class LivePreviewSheetWidget extends WidgetType {
+/**
+ * Native Obsidian embed component (matches how Canvas and Bases embed
+ * inside both Live Preview and Reading View).
+ */
+class SheetNativeEmbed extends Component {
+  private readonly target: ParsedSheetTarget;
+  private readonly bodyEl: HTMLElement;
+
   constructor(
-    private readonly app: App,
+    private readonly ctx: EmbedContext,
     private readonly file: TFile,
-    private readonly target: ParsedSheetTarget,
-    private readonly formatOptions: FormatOptions,
+    subpath: string,
+    private readonly getFormatOptions: () => FormatOptions,
   ) {
     super();
+    this.target = parseSheetSubpath(file.path, subpath);
+    this.ctx.containerEl.empty();
+    this.ctx.containerEl.addClass("os-sheet-embed");
+    this.bodyEl = this.ctx.containerEl.createDiv({ cls: "os-sheet-embed-body" });
   }
 
-  override eq(other: LivePreviewSheetWidget): boolean {
-    return (
-      other.file.path === this.file.path &&
-      other.file.stat.mtime === this.file.stat.mtime &&
-      other.target.sheetName === this.target.sheetName &&
-      JSON.stringify(other.target.range) === JSON.stringify(this.target.range)
-    );
-  }
-
-  override toDOM(view: EditorView): HTMLElement {
-    const el = view.dom.ownerDocument.createElement("div");
-    el.className = "os-sheet-embed os-sheet-embed-lp";
-    void renderSheetEmbedInto(
-      el,
-      this.app,
+  async loadFile(): Promise<void> {
+    await renderSheetEmbedInto(
+      this.bodyEl,
+      this.ctx.app,
       this.file,
       this.target,
-      this.formatOptions,
+      this.getFormatOptions(),
     );
-    return el;
   }
 
-  override ignoreEvent(): boolean {
-    return true;
+  override onload(): void {
+    void this.loadFile();
+    this.registerEvent(
+      this.ctx.app.vault.on("modify", (modified) => {
+        if (modified instanceof TFile && modified.path === this.file.path) {
+          void this.loadFile();
+        }
+      }),
+    );
   }
 }
 
-export function createLivePreviewEmbedExtension(
+/**
+ * Registers `.sheet` with Obsidian's embedRegistry when available so
+ * `![[file.sheet]]`, `![[file.sheet#Tab]]`, and `![[file.sheet#Tab!A1:D10]]`
+ * render natively in both Live Preview and Reading View.
+ * Returns an unregister callback for clean plugin teardown.
+ */
+export function registerNativeSheetEmbed(
   app: App,
   getFormatOptions: () => FormatOptions,
-): Extension {
-  return ViewPlugin.fromClass(
-    class {
-      decorations: DecorationSet;
+): (() => void) | null {
+  const maybeApp = app as unknown as { embedRegistry?: ObsidianEmbedRegistry };
+  const registry = maybeApp.embedRegistry;
+  if (
+    !registry ||
+    typeof registry.registerExtension !== "function" ||
+    typeof registry.unregisterExtension !== "function"
+  ) {
+    return null;
+  }
 
-      constructor(view: EditorView) {
-        this.decorations = this.build(view);
-      }
+  if (registry.isExtensionRegistered?.("sheet")) {
+    return null;
+  }
 
-      update(update: ViewUpdate): void {
-        if (
-          update.docChanged ||
-          update.selectionSet ||
-          update.viewportChanged
-        ) {
-          this.decorations = this.build(update.view);
-        }
-      }
-
-      private build(view: EditorView): DecorationSet {
-        if (!view.state.field(editorLivePreviewField, false)) {
-          return Decoration.none;
-        }
-        const sourcePath =
-          view.state.field(editorInfoField, false)?.file?.path ?? "";
-        const sel = view.state.selection.main;
-        const widgets: Array<{ from: number; to: number; deco: Decoration }> = [];
-
-        for (const { from, to } of view.visibleRanges) {
-          let pos = from;
-          while (pos <= to) {
-            const line = view.state.doc.lineAt(pos);
-            const match = SHEET_EMBED_LINE_RE.exec(line.text);
-            if (match && match[1]) {
-              const start = line.from + match.index;
-              const end = start + match[0].length;
-              // Reveal raw wikilink when cursor touches the embed range
-              const cursorInside = sel.from <= end && sel.to >= start;
-              if (!cursorInside) {
-                const rawSrc = match[2] ? `${match[1]}#${match[2]}` : match[1];
-                const target = parseSheetEmbedSrc(rawSrc);
-                if (target) {
-                  const dest = app.metadataCache.getFirstLinkpathDest(
-                    target.filePath,
-                    sourcePath,
-                  );
-                  if (dest instanceof TFile) {
-                    widgets.push({
-                      from: start,
-                      to: end,
-                      deco: Decoration.replace({
-                        widget: new LivePreviewSheetWidget(
-                          app,
-                          dest,
-                          target,
-                          getFormatOptions(),
-                        ),
-                        block: false,
-                      }),
-                    });
-                  }
-                }
-              }
-            }
-            pos = line.to + 1;
-          }
-        }
-
-        return Decoration.set(
-          widgets.map((w) => w.deco.range(w.from, w.to)),
-          true,
-        );
-      }
-    },
-    {
-      decorations: (plugin) => plugin.decorations,
-    },
-  );
+  try {
+    registry.registerExtension("sheet", (ctx, file, subpath) => {
+      return new SheetNativeEmbed(ctx, file, subpath, getFormatOptions);
+    });
+    return () => {
+      registry.unregisterExtension("sheet");
+    };
+  } catch {
+    return null;
+  }
 }

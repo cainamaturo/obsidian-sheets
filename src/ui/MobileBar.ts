@@ -113,7 +113,7 @@ export class MobileBar extends Component {
     const actionsEl = this.editRowEl.createDiv({ cls: "os-mobile-edit-actions" });
 
     const cancelBtn = actionsEl.createEl("button", {
-      cls: "os-mobile-btn",
+      cls: "clickable-icon os-mobile-btn",
       attr: { type: "button", "aria-label": "Cancel edit" },
     });
     const cancelIcon = cancelBtn.createSpan({ attr: { "aria-hidden": "true" } });
@@ -138,7 +138,7 @@ export class MobileBar extends Component {
     onClick: (evt: MouseEvent) => void,
   ): void {
     const btn = parent.createEl("button", {
-      cls: "os-mobile-btn",
+      cls: "clickable-icon os-mobile-btn",
       attr: { type: "button", "aria-label": label },
     });
     const iconEl = btn.createSpan({ attr: { "aria-hidden": "true" } });

@@ -19,8 +19,8 @@ import {
 } from "./settings";
 import { TemplatePickerModal } from "./ui/TemplatePickerModal";
 import {
-  createLivePreviewEmbedExtension,
   parseSheetEmbedSrc,
+  registerNativeSheetEmbed,
   SheetEmbedChild,
 } from "./ui/EmbedRenderer";
 import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
@@ -139,36 +139,37 @@ export default class SheetsPlugin extends Plugin {
       },
     });
 
-    // Reading view Markdown embeds: ![[file.sheet]], ![[file.sheet#Tab]], ![[file.sheet#Tab!A1:D10]]
-    this.registerMarkdownPostProcessor((element, context) => {
-      const embeds = element.querySelectorAll(".internal-embed");
-      embeds.forEach((embed) => {
-        const src = embed.getAttribute("src");
-        if (!src) return;
-        const target = parseSheetEmbedSrc(src);
-        if (!target) return;
-        const file = this.app.metadataCache.getFirstLinkpathDest(
-          target.filePath,
-          context.sourcePath,
-        );
-        if (!(file instanceof TFile)) return;
-        embed.empty();
-        embed.addClass("os-sheet-embed");
-        const container = embed.createDiv({ cls: "os-sheet-embed-body" });
-        context.addChild(
-          new SheetEmbedChild(container, this.app, file, target, () =>
-            settingsToFormatOptions(this.settings),
-          ),
-        );
-      });
-    });
-
-    // Live Preview inline embeds via public CM6 editor extension
-    this.registerEditorExtension(
-      createLivePreviewEmbedExtension(this.app, () =>
-        settingsToFormatOptions(this.settings),
-      ),
+    // Native embed registration for Live Preview & Reading View (![[file.sheet#Tab!A1:D10]])
+    const unregisterEmbed = registerNativeSheetEmbed(this.app, () =>
+      settingsToFormatOptions(this.settings),
     );
+    if (unregisterEmbed) {
+      this.register(unregisterEmbed);
+    } else {
+      // Fallback Reading View post-processor if embedRegistry is unavailable
+      this.registerMarkdownPostProcessor((element, context) => {
+        const embeds = element.querySelectorAll(".internal-embed");
+        embeds.forEach((embed) => {
+          const src = embed.getAttribute("src");
+          if (!src) return;
+          const target = parseSheetEmbedSrc(src);
+          if (!target) return;
+          const file = this.app.metadataCache.getFirstLinkpathDest(
+            target.filePath,
+            context.sourcePath,
+          );
+          if (!(file instanceof TFile)) return;
+          embed.empty();
+          embed.addClass("os-sheet-embed");
+          const container = embed.createDiv({ cls: "os-sheet-embed-body" });
+          context.addChild(
+            new SheetEmbedChild(container, this.app, file, target, () =>
+              settingsToFormatOptions(this.settings),
+            ),
+          );
+        });
+      });
+    }
 
     this.addSettingTab(new SheetsSettingTab(this.app, this));
   }

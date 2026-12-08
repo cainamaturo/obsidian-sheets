@@ -28,7 +28,7 @@ export class SheetTabs extends Component {
     });
 
     const addBtn = this.barEl.createEl("button", {
-      cls: "os-tab-add-btn",
+      cls: "clickable-icon os-tab-add-btn",
       attr: {
         type: "button",
         "aria-label": "Add sheet",
@@ -42,7 +42,7 @@ export class SheetTabs extends Component {
     });
 
     this.summaryBtn = this.barEl.createEl("button", {
-      cls: "os-status-summary os-hidden",
+      cls: "clickable-icon os-status-summary os-hidden",
       attr: {
         type: "button",
         "aria-label": "Selection summary (click to copy total)",
@@ -83,7 +83,9 @@ export class SheetTabs extends Component {
     for (const sheet of wb.sheets) {
       const isActive = sheet.id === activeId;
       const tab = this.tabsScrollEl.createEl("button", {
-        cls: isActive ? "os-sheet-tab is-active" : "os-sheet-tab",
+        cls: isActive
+          ? "clickable-icon os-sheet-tab is-active"
+          : "clickable-icon os-sheet-tab",
         text: sheet.name,
         attr: {
           type: "button",
