@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { FormulaEngine } from "../../src/formula/graph";
 import {
+  extractFormulaReferences,
   rewriteFormulaForStructuralChange,
   shiftFormulaReferences,
 } from "../../src/formula/refs";
@@ -147,6 +148,28 @@ describe("formula engine evaluation", () => {
         newName: "Monthly Budget",
       }),
     ).toBe("=SUM('Monthly Budget'!C2:C10)");
+  });
+
+  it("extracts formula references cleanly even while mid-edit", () => {
+    const refs = extractFormulaReferences("=SUM(B2:B6) + C4 + Sheet2!A1 + B2:B6", {
+      maxRow: 10,
+      maxCol: 5,
+    });
+    expect(refs).toHaveLength(3);
+    expect(refs[0]).toEqual({
+      sheet: undefined,
+      range: { start: { row: 1, col: 1 }, end: { row: 5, col: 1 } },
+      colorIndex: 0,
+    });
+    expect(refs[1]?.range).toEqual({
+      start: { row: 3, col: 2 },
+      end: { row: 3, col: 2 },
+    });
+    expect(refs[2]?.sheet).toBe("Sheet2");
+
+    // Incomplete formula still highlights typed references
+    const partial = extractFormulaReferences("=SUM(D2:D5 + E2");
+    expect(partial).toHaveLength(2);
   });
 
   it("meets performance budget on a 10,000-row expense table", () => {

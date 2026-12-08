@@ -1296,6 +1296,34 @@
 .os-cell.os-fg-muted { color: var(--text-muted); }
 
 /* Selection overlay & active cell ring */
+.os-ref-highlights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.os-ref-box {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 0px);
+  block-size: var(--os-h, 0px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  border: 2px dashed var(--os-ref-c, var(--color-blue));
+  background-color: var(--os-ref-bg, rgba(var(--color-blue-rgb), 0.12));
+  pointer-events: none;
+}
+
+.os-ref-color-0 { --os-ref-c: var(--color-blue); --os-ref-bg: rgba(var(--color-blue-rgb), 0.14); }
+.os-ref-color-1 { --os-ref-c: var(--color-orange); --os-ref-bg: rgba(var(--color-orange-rgb), 0.14); }
+.os-ref-color-2 { --os-ref-c: var(--color-purple); --os-ref-bg: rgba(var(--color-purple-rgb), 0.14); }
+.os-ref-color-3 { --os-ref-c: var(--color-green); --os-ref-bg: rgba(var(--color-green-rgb), 0.14); }
+.os-ref-color-4 { --os-ref-c: var(--color-cyan); --os-ref-bg: rgba(var(--color-cyan-rgb), 0.14); }
+.os-ref-color-5 { --os-ref-c: var(--color-pink); --os-ref-bg: rgba(var(--color-pink-rgb), 0.14); }
+.os-ref-color-6 { --os-ref-c: var(--color-yellow); --os-ref-bg: rgba(var(--color-yellow-rgb), 0.16); }
+.os-ref-color-7 { --os-ref-c: var(--color-red); --os-ref-bg: rgba(var(--color-red-rgb), 0.14); }
+
 .os-selection-box {
   position: absolute;
   inset-block-start: 0;

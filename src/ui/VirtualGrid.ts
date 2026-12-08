@@ -5,6 +5,7 @@ import {
   resolveEffectiveFormat,
   type FormatOptions,
 } from "../format/formatter";
+import { extractFormulaReferences } from "../formula/refs";
 import { parseTsv, serializeTsv } from "../io/tsv";
 import { colIndexToLabel, coordToAddress, normalizeRange } from "../model/address";
 import {
@@ -58,6 +59,7 @@ export class VirtualGrid extends Component {
   private colHeadersEl: HTMLElement;
   private rowHeadersEl: HTMLElement;
   private cellsLayerEl: HTMLElement;
+  private refHighlightsEl: HTMLElement;
   private selectionEl: HTMLElement;
   private activeBoxEl: HTMLElement;
   private fillHandleEl: HTMLElement;
@@ -83,7 +85,9 @@ export class VirtualGrid extends Component {
   private editOriginalValue = "";
 
   // Pointer drag state
-  private dragMode: "none" | "select" | "resize-col" | "fill" = "none";
+  private dragMode: "none" | "select" | "resize-col" | "fill" | "formula-pick" = "none";
+  private formulaPickStart: CellCoord | null = null;
+  private formulaPickInsertRange: { start: number; end: number } | null = null;
   private dragResizeCol = -1;
   private dragResizeStartX = 0;
   private dragResizeInitialWidth = DEFAULT_COL_WIDTH;
@@ -135,6 +139,7 @@ export class VirtualGrid extends Component {
     });
 
     this.cellsLayerEl = this.sizerEl.createDiv({ cls: "os-cells-layer" });
+    this.refHighlightsEl = this.sizerEl.createDiv({ cls: "os-ref-highlights" });
     this.selectionEl = this.sizerEl.createDiv({ cls: "os-selection-box os-hidden" });
     this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
     this.resizeGuideEl = this.sizerEl.createDiv({ cls: "os-col-resize-guide os-hidden" });
@@ -249,6 +254,7 @@ export class VirtualGrid extends Component {
       this.startEdit(this.store.getActiveCell(), value);
     } else {
       this.editorEl.value = value;
+      this.renderFormulaRefHighlights();
     }
   }
 
@@ -294,6 +300,7 @@ export class VirtualGrid extends Component {
     this.editorEl.focus();
     const len = raw.length;
     this.editorEl.setSelectionRange(len, len);
+    this.renderFormulaRefHighlights();
     this.notifyEditState();
   }
 
@@ -303,6 +310,7 @@ export class VirtualGrid extends Component {
     const coord = { ...this.editCoord };
     this.isEditing = false;
     this.editorEl.addClass("os-hidden");
+    this.refHighlightsEl.empty();
 
     if (nextVal !== this.editOriginalValue) {
       this.store.setCellRaw(coord.row, coord.col, nextVal);
@@ -322,6 +330,7 @@ export class VirtualGrid extends Component {
     if (!this.isEditing) return;
     this.isEditing = false;
     this.editorEl.addClass("os-hidden");
+    this.refHighlightsEl.empty();
     this.notifyEditState();
     this.viewportEl.focus({ preventScroll: true });
   }
@@ -575,6 +584,7 @@ export class VirtualGrid extends Component {
       this.notifyEditState();
     });
     this.registerDomEvent(this.editorEl, "input", () => {
+      this.renderFormulaRefHighlights();
       this.notifyEditState();
     });
     this.registerDomEvent(this.editorEl, "keydown", (evt) => {
@@ -669,11 +679,25 @@ export class VirtualGrid extends Component {
     const coord = this.readCellDataset(cellEl);
     if (!coord) return;
 
-    // Formula click-to-reference while editing a formula!
+    // Formula click/drag-to-reference while editing a formula!
     if (this.isEditing && this.editorEl.value.trim().startsWith("=")) {
       evt.preventDefault();
       const ref = coordToAddress(coord.row, coord.col);
-      this.insertTextIntoEditor(ref);
+      const start = this.editorEl.selectionStart ?? this.editorEl.value.length;
+      const end = this.editorEl.selectionEnd ?? this.editorEl.value.length;
+      const next =
+        this.editorEl.value.slice(0, start) +
+        ref +
+        this.editorEl.value.slice(end);
+      this.editorEl.value = next;
+      const newEnd = start + ref.length;
+      this.editorEl.setSelectionRange(newEnd, newEnd);
+      this.editorEl.focus();
+      this.formulaPickStart = { ...coord };
+      this.formulaPickInsertRange = { start, end: newEnd };
+      this.dragMode = "formula-pick";
+      this.renderFormulaRefHighlights();
+      this.notifyEditState();
       this.callbacks.onFormulaReferencePick?.(ref);
       return;
     }
@@ -736,6 +760,23 @@ export class VirtualGrid extends Component {
     const coord = this.coordFromClientPoint(evt.clientX, evt.clientY);
     if (!coord) return;
 
+    if (this.dragMode === "formula-pick" && this.formulaPickStart && this.formulaPickInsertRange) {
+      const start = this.formulaPickStart;
+      const isSingle = coord.row === start.row && coord.col === start.col;
+      const refStr = isSingle
+        ? coordToAddress(start.row, start.col)
+        : `${coordToAddress(Math.min(start.row, coord.row), Math.min(start.col, coord.col))}:${coordToAddress(Math.max(start.row, coord.row), Math.max(start.col, coord.col))}`;
+      const { start: insStart, end: insEnd } = this.formulaPickInsertRange;
+      const val = this.editorEl.value;
+      this.editorEl.value = val.slice(0, insStart) + refStr + val.slice(insEnd);
+      const nextEnd = insStart + refStr.length;
+      this.formulaPickInsertRange = { start: insStart, end: nextEnd };
+      this.editorEl.setSelectionRange(nextEnd, nextEnd);
+      this.renderFormulaRefHighlights();
+      this.notifyEditState();
+      return;
+    }
+
     if (this.dragMode === "select") {
       this.store.extendSelectionTo(coord);
     } else if (this.dragMode === "fill" && this.dragFillSource) {
@@ -790,6 +831,8 @@ export class VirtualGrid extends Component {
     this.dragResizeCol = -1;
     this.dragFillSource = null;
     this.dragFillTarget = null;
+    this.formulaPickStart = null;
+    this.formulaPickInsertRange = null;
   }
 
   private applyLiveColumnResizePreview(): void {
@@ -1191,6 +1234,45 @@ export class VirtualGrid extends Component {
     this.updateSelectionOverlay();
     if (this.isEditing) {
       this.positionEditor(this.editCoord);
+      this.renderFormulaRefHighlights();
+    }
+  }
+
+  private renderFormulaRefHighlights(): void {
+    this.refHighlightsEl.empty();
+    if (!this.isEditing) return;
+    const raw = this.editorEl.value;
+    if (!raw.trim().startsWith("=")) return;
+
+    const sheet = this.store.getActiveSheet();
+    const sheetLower = sheet.name.trim().toLowerCase();
+    const refs = extractFormulaReferences(raw, getSheetUsedBounds(sheet));
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
+
+    for (const ref of refs) {
+      if (ref.sheet && ref.sheet.trim().toLowerCase() !== sheetLower) {
+        continue;
+      }
+      const sr = clamp(ref.range.start.row, 0, sheet.rowCount - 1);
+      const er = clamp(ref.range.end.row, 0, sheet.rowCount - 1);
+      const sc = clamp(ref.range.start.col, 0, sheet.colCount - 1);
+      const ec = clamp(ref.range.end.col, 0, sheet.colCount - 1);
+
+      const x = rowHdrW + this.getColLeft(sc);
+      const y = colHdrH + this.getRowTop(sr);
+      const w = this.getColLeft(ec) + this.getColWidth(ec) - this.getColLeft(sc);
+      const h = this.getRowTop(er) + this.getRowHeight(er) - this.getRowTop(sr);
+
+      const box = this.refHighlightsEl.createDiv({
+        cls: `os-ref-box os-ref-color-${ref.colorIndex}`,
+      });
+      box.setCssProps({
+        "--os-x": `${x}px`,
+        "--os-y": `${y}px`,
+        "--os-w": `${w}px`,
+        "--os-h": `${h}px`,
+      });
     }
   }
 
@@ -1549,6 +1631,9 @@ export class VirtualGrid extends Component {
   }
 
   private notifyEditState(): void {
+    if (this.isEditing) {
+      this.renderFormulaRefHighlights();
+    }
     this.callbacks.onEditStateChange?.({
       active: this.isEditing,
       coord: { ...this.editCoord },

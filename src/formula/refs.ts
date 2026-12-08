@@ -1,5 +1,104 @@
 import { colIndexToLabel, MAX_COLS, MAX_ROWS } from "../model/address";
-import { parseFormula, type FormulaNode } from "./parser";
+import type { CellRange } from "../model/types";
+import { parseFormula, parseRefAtom, type FormulaNode } from "./parser";
+import { tokenizeFormula } from "./tokenizer";
+
+export interface FormulaReferenceHighlight {
+  sheet?: string;
+  range: CellRange;
+  colorIndex: number;
+}
+
+/**
+ * Tolerant reference extractor for live highlighting while a user is mid-edit
+ * (e.g. `=SUM(B2:B6 + C4` with unclosed parentheses).
+ */
+export function extractFormulaReferences(
+  formula: string,
+  bounds?: { maxRow: number; maxCol: number },
+): FormulaReferenceHighlight[] {
+  if (!formula.trim().startsWith("=")) return [];
+  const { tokens } = tokenizeFormula(formula);
+  const out: FormulaReferenceHighlight[] = [];
+  const seen = new Map<string, number>();
+
+  let i = 0;
+  while (i < tokens.length) {
+    const tok = tokens[i]!;
+    if (tok.type === "eof") break;
+
+    let sheet: string | undefined;
+    let refStart = i;
+
+    // Optional sheet prefix: Sheet2! or 'My Sheet'!
+    if (
+      (tok.type === "ident" || tok.type === "quotedIdent") &&
+      tokens[i + 1]?.type === "bang"
+    ) {
+      sheet = tok.value;
+      refStart = i + 2;
+    }
+
+    const first = tokens[refStart];
+    if (!first) break;
+
+    // Skip function names like SUM(
+    if (first.type === "ident" && tokens[refStart + 1]?.type === "lparen") {
+      i = refStart + 2;
+      continue;
+    }
+
+    if (first.type === "ident" || first.type === "number") {
+      const a1 = parseRefAtom(first.value);
+      if (a1 && tokens[refStart + 1]?.type === "colon") {
+        const second = tokens[refStart + 2];
+        const a2 =
+          second && (second.type === "ident" || second.type === "number")
+            ? parseRefAtom(second.value)
+            : null;
+        if (a2) {
+          const maxR = Math.max(0, bounds?.maxRow ?? 0);
+          const maxC = Math.max(0, bounds?.maxCol ?? 0);
+          const sr = a1.row ?? 0;
+          const er = a2.row ?? Math.max(sr, maxR);
+          const sc = a1.col ?? 0;
+          const ec = a2.col ?? Math.max(sc, maxC);
+          const range: CellRange = {
+            start: { row: Math.min(sr, er), col: Math.min(sc, ec) },
+            end: { row: Math.max(sr, er), col: Math.max(sc, ec) },
+          };
+          const key = `${sheet ?? ""}|${range.start.row},${range.start.col}:${range.end.row},${range.end.col}`;
+          if (!seen.has(key)) {
+            const colorIndex = seen.size % 8;
+            seen.set(key, colorIndex);
+            out.push({ sheet, range, colorIndex });
+          }
+          i = refStart + 3;
+          continue;
+        }
+      }
+
+      if (a1 && a1.row !== null && a1.col !== null) {
+        const range: CellRange = {
+          start: { row: a1.row, col: a1.col },
+          end: { row: a1.row, col: a1.col },
+        };
+        const key = `${sheet ?? ""}|${a1.row},${a1.col}`;
+        if (!seen.has(key)) {
+          const colorIndex = seen.size % 8;
+          seen.set(key, colorIndex);
+          out.push({ sheet, range, colorIndex });
+        }
+        i = refStart + 1;
+        continue;
+      }
+    }
+
+    i++;
+  }
+
+  return out;
+}
 
 export type StructuralChange =
   | { kind: "insert-rows"; sheetName: string; atRow: number; count: number }

@@ -10,7 +10,6 @@ import {
   isValidColorValue,
   TEXT_OVERFLOW_MODES,
   type BorderEdge,
-  type BorderStyleKind,
   type CellBorders,
   type CellData,
   type CellFormat,
