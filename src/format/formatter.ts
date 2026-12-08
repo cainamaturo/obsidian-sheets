@@ -7,10 +7,22 @@ import {
   type EvaluatedValue,
 } from "../model/types";
 
+export interface CustomCurrencyDef {
+  code: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  position: "prefix" | "suffix";
+  space: boolean;
+  decimalSep?: "." | ",";
+  thousandsSep?: "," | "." | " " | "";
+}
+
 export interface FormatOptions {
   locale?: string;
   defaultCurrency?: string;
   defaultDecimals?: number;
+  customCurrencies?: CustomCurrencyDef[];
 }
 
 const numberFmtCache = new Map<string, Intl.NumberFormat>();
@@ -136,6 +148,17 @@ export function formatCellValue(
       "USD"
     ).toUpperCase();
     const decimals = format?.decimals ?? options?.defaultDecimals ?? 2;
+    const custom = options?.customCurrencies?.find(
+      (c) => c.code.toUpperCase() === currency,
+    );
+    if (custom) {
+      return formatCustomCurrency(
+        normalized,
+        custom,
+        format?.decimals ?? custom.decimals,
+        useGrouping,
+      );
+    }
     return getNumberFormatter(locale, {
       style: "currency",
       currency,
@@ -181,4 +204,29 @@ export function formatCellValue(
     useGrouping,
     maximumFractionDigits: 6,
   }).format(normalized);
+}
+
+function formatCustomCurrency(
+  value: number,
+  def: CustomCurrencyDef,
+  decimals: number,
+  useGrouping: boolean,
+): string {
+  const neg = value < 0;
+  const abs = Math.abs(value);
+  const fixed = abs.toFixed(Math.max(0, Math.min(8, decimals)));
+  const [intPart = "0", fracPart] = fixed.split(".");
+  const sep = def.thousandsSep ?? ",";
+  const dec = def.decimalSep ?? ".";
+  const grouped =
+    useGrouping && sep
+      ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, sep)
+      : intPart;
+  const numStr = fracPart !== undefined ? `${grouped}${dec}${fracPart}` : grouped;
+  const gap = def.space ? " " : "";
+  const body =
+    def.position === "suffix"
+      ? `${numStr}${gap}${def.symbol}`
+      : `${def.symbol}${gap}${numStr}`;
+  return neg ? `-${body}` : body;
 }

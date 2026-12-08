@@ -14,7 +14,10 @@ import {
   parseWorkbookJson,
   type ParseWorkbookResult,
 } from "../model/schema";
-import { settingsToFormatOptions } from "../settings";
+import {
+  resolveEffectiveCurrency,
+  settingsToFormatOptions,
+} from "../settings";
 import { WorkbookStore } from "../state/store";
 import { FindBar } from "../ui/FindBar";
 import { FormulaBar } from "../ui/FormulaBar";
@@ -309,7 +312,7 @@ export class SheetView extends TextFileView {
           this.store,
           this.grid,
           col,
-          this.plugin.settings.defaultCurrency,
+          resolveEffectiveCurrency(this.plugin.settings),
           this.plugin.settings.defaultDecimals,
         );
       },
@@ -323,7 +326,7 @@ export class SheetView extends TextFileView {
     });
 
     this.toolbar = new SheetToolbar(toolbarHost, this.store, this.grid, {
-      getDefaultCurrency: () => this.plugin.settings.defaultCurrency,
+      getDefaultCurrency: () => resolveEffectiveCurrency(this.plugin.settings),
       getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
       onToggleFind: () => this.findBar?.toggle(),
       onCopyMarkdown: () => {
@@ -359,7 +362,7 @@ export class SheetView extends TextFileView {
     );
 
     this.mobileBar = new MobileBar(mobileHost, this.store, this.grid, {
-      getDefaultCurrency: () => this.plugin.settings.defaultCurrency,
+      getDefaultCurrency: () => resolveEffectiveCurrency(this.plugin.settings),
       getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
       onCopyMarkdown: () => {
         void this.copySelectionAsMarkdown();

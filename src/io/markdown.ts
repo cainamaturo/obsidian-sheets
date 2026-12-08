@@ -188,9 +188,9 @@ export function markdownToSheet(
     ...rawRows.map((r) => r.length),
   );
   const sheet = createEmptySheet(sheetName, {
-    rowCount: Math.max(50, rawRows.length + 10),
-    colCount: Math.max(8, colCount),
-    frozenRows: rawRows.length > 1 ? 1 : 0,
+    rowCount: Math.max(10, rawRows.length + 5),
+    colCount: Math.max(5, colCount),
+    frozenRows: 0,
   });
 
   for (let c = 0; c < aligns.length; c++) {

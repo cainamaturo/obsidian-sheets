@@ -156,9 +156,9 @@ export function csvToSheet(
   const parsedRows = parseCsv(text, opts?.delimiter);
   const maxCol = parsedRows.reduce((m, r) => Math.max(m, r.length), 0);
   const sheet = createEmptySheet(sheetName, {
-    rowCount: Math.max(50, parsedRows.length + 10),
-    colCount: Math.max(8, maxCol),
-    frozenRows: opts?.boldHeader && parsedRows.length > 1 ? 1 : 0,
+    rowCount: Math.max(10, parsedRows.length + 5),
+    colCount: Math.max(5, maxCol),
+    frozenRows: 0,
   });
 
   for (let r = 0; r < parsedRows.length; r++) {

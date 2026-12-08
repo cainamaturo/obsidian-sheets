@@ -27,6 +27,27 @@ describe("cell value formatting", () => {
     expect(formatCellValue(-0, { type: "number", decimals: 2 }, { locale: "en-US" })).toBe("0.00");
     expect(formatCellValue(makeCellError("#DIV/0!"))).toBe("#DIV/0!");
     expect(formatCellValue(null)).toBe("");
+
+    expect(
+      formatCellValue(
+        1234.5,
+        { type: "currency", currency: "GP" },
+        {
+          customCurrencies: [
+            {
+              code: "GP",
+              symbol: "gp",
+              name: "Gold",
+              decimals: 0,
+              position: "suffix",
+              space: true,
+              decimalSep: ",",
+              thousandsSep: ".",
+            },
+          ],
+        },
+      ),
+    ).toBe("1.235 gp");
   });
 
   it("infers sensible alignment when none is explicitly set", () => {

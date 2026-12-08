@@ -14,6 +14,7 @@ import { createEmptyWorkbook, serializeWorkbook } from "./model/document";
 import {
   DEFAULT_SETTINGS,
   SheetsSettingTab,
+  resolveEffectiveCurrency,
   settingsToFormatOptions,
   type SheetsSettings,
 } from "./settings";
@@ -76,7 +77,7 @@ export default class SheetsPlugin extends Plugin {
       callback: () => {
         new TemplatePickerModal(this.app, (tpl) => {
           const wb = tpl.build({
-            currency: this.settings.defaultCurrency,
+            currency: resolveEffectiveCurrency(this.settings),
             decimals: this.settings.defaultDecimals,
             rowCount: this.settings.defaultRowCount,
             colCount: this.settings.defaultColCount,

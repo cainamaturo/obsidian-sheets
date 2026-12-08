@@ -15,8 +15,8 @@ import type {
   WorkbookData,
 } from "./types";
 
-export const DEFAULT_ROW_COUNT = 50;
-export const DEFAULT_COL_COUNT = 8;
+export const DEFAULT_ROW_COUNT = 10;
+export const DEFAULT_COL_COUNT = 5;
 export const DEFAULT_COL_WIDTH = 120;
 export const DEFAULT_ROW_HEIGHT = 30;
 
