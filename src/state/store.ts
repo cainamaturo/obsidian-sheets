@@ -40,16 +40,32 @@ import {
 } from "../model/document";
 import {
   isCellError,
+  type BorderEdge,
+  type BorderStyleKind,
   type CellAlign,
+  type CellBorders,
   type CellCoord,
   type CellData,
   type CellFormat,
   type CellRange,
   type CellStyle,
+  type ColorValue,
   type EvaluatedValue,
   type SheetData,
   type WorkbookData,
 } from "../model/types";
+
+export type BorderPreset =
+  | "all"
+  | "inner"
+  | "horizontal"
+  | "vertical"
+  | "outer"
+  | "left"
+  | "top"
+  | "right"
+  | "bottom"
+  | "clear";
 
 export type StoreEventType =
   | "cells"
@@ -373,6 +389,100 @@ export class WorkbookStore {
 
     if (deltas.length === 0) return;
 
+    this.history.push({
+      kind: "cells",
+      deltas,
+      beforeSelection: beforeSel,
+      afterSelection: this.captureSelection(),
+    });
+    this.dirty = true;
+    this.emit({ type: "cells", affectedCells: changed });
+  }
+
+  applyRangeBorders(
+    preset: BorderPreset,
+    style: BorderStyleKind,
+    color?: ColorValue,
+    range?: CellRange,
+  ): void {
+    const sheet = this.getActiveSheet();
+    const norm = normalizeRange(range ?? this.selection);
+    const beforeSel = this.captureSelection();
+    const deltas: CellDelta[] = [];
+    const changed: CellRefKey[] = [];
+    const edge: BorderEdge = color ? { style, color } : { style };
+
+    for (let r = norm.start.row; r <= norm.end.row; r++) {
+      for (let c = norm.start.col; c <= norm.end.col; c++) {
+        const prev = cloneCell(getCell(sheet, r, c));
+        const curBorders: CellBorders = prev?.s?.borders
+          ? { ...prev.s.borders }
+          : {};
+        let nextBorders: CellBorders | undefined = curBorders;
+
+        if (preset === "clear") {
+          nextBorders = undefined;
+        } else {
+          const isTop = r === norm.start.row;
+          const isBottom = r === norm.end.row;
+          const isLeft = c === norm.start.col;
+          const isRight = c === norm.end.col;
+
+          if (preset === "all") {
+            curBorders.top = { ...edge };
+            curBorders.right = { ...edge };
+            curBorders.bottom = { ...edge };
+            curBorders.left = { ...edge };
+          } else if (preset === "outer") {
+            if (isTop) curBorders.top = { ...edge };
+            if (isBottom) curBorders.bottom = { ...edge };
+            if (isLeft) curBorders.left = { ...edge };
+            if (isRight) curBorders.right = { ...edge };
+          } else if (preset === "inner") {
+            if (!isTop) curBorders.top = { ...edge };
+            if (!isBottom) curBorders.bottom = { ...edge };
+            if (!isLeft) curBorders.left = { ...edge };
+            if (!isRight) curBorders.right = { ...edge };
+          } else if (preset === "horizontal") {
+            if (!isTop) curBorders.top = { ...edge };
+            if (!isBottom) curBorders.bottom = { ...edge };
+          } else if (preset === "vertical") {
+            if (!isLeft) curBorders.left = { ...edge };
+            if (!isRight) curBorders.right = { ...edge };
+          } else if (preset === "top" && isTop) {
+            curBorders.top = { ...edge };
+          } else if (preset === "bottom" && isBottom) {
+            curBorders.bottom = { ...edge };
+          } else if (preset === "left" && isLeft) {
+            curBorders.left = { ...edge };
+          } else if (preset === "right" && isRight) {
+            curBorders.right = { ...edge };
+          }
+        }
+
+        const baseStyle = prev?.s ? { ...prev.s } : {};
+        if (nextBorders) baseStyle.borders = nextBorders;
+        else delete baseStyle.borders;
+        const nextStyle = cleanCellStyle(baseStyle);
+        const next = cleanCellData({
+          v: prev?.v,
+          f: prev?.f,
+          s: nextStyle,
+        });
+        if (cellsEqual(prev, next)) continue;
+        setCell(sheet, r, c, next);
+        deltas.push({
+          sheetId: sheet.id,
+          row: r,
+          col: c,
+          before: prev,
+          after: cloneCell(next),
+        });
+        changed.push({ sheetId: sheet.id, row: r, col: c });
+      }
+    }
+
+    if (deltas.length === 0) return;
     this.history.push({
       kind: "cells",
       deltas,

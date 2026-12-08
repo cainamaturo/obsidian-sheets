@@ -113,4 +113,25 @@ describe("WorkbookStore and undo/redo history", () => {
     // Find matches
     expect(store.findMatches("40")).toEqual([{ row: 1, col: 1 }, { row: 3, col: 0 }]);
   });
+
+  it("applies outer and inner border presets atomically with undo", () => {
+    const store = new WorkbookStore(createEmptyWorkbook());
+    store.setSelection({ row: 0, col: 0 }, { row: 1, col: 1 });
+    store.applyRangeBorders("outer", "medium", "blue");
+
+    expect(store.getCellData(0, 0)?.s?.borders).toEqual({
+      top: { style: "medium", color: "blue" },
+      left: { style: "medium", color: "blue" },
+    });
+    expect(store.getCellData(1, 1)?.s?.borders).toEqual({
+      bottom: { style: "medium", color: "blue" },
+      right: { style: "medium", color: "blue" },
+    });
+
+    store.applyRangeBorders("clear", "thin");
+    expect(store.getCellData(0, 0)?.s?.borders).toBeUndefined();
+
+    store.undo();
+    expect(store.getCellData(0, 0)?.s?.borders?.top?.style).toBe("medium");
+  });
 });

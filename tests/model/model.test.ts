@@ -90,6 +90,46 @@ describe("document model and schema validation", () => {
     }
   });
 
+  it("validates custom hex colors, font size, borders, and migrates legacy wrap boolean", () => {
+    const legacyStyleJson = JSON.stringify({
+      version: 1,
+      sheets: [
+        {
+          id: "sh_1",
+          name: "Styled",
+          rowCount: 10,
+          colCount: 5,
+          cells: {
+            A1: {
+              v: "Title",
+              s: {
+                wrap: true,
+                fontSize: 18,
+                bg: "#1A2B3C",
+                fg: "#FFFFFF",
+                borders: {
+                  bottom: { style: "medium", color: "blue" },
+                  top: { style: "dashed", color: "#ff00aa" },
+                },
+              },
+            },
+          },
+        },
+      ],
+    });
+    const parsed = parseWorkbookJson(legacyStyleJson);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      const cell = getCell(parsed.workbook.sheets[0]!, 0, 0);
+      expect(cell?.s?.overflow).toBe("wrap");
+      expect(cell?.s?.fontSize).toBe(18);
+      expect(cell?.s?.bg).toBe("#1a2b3c");
+      expect(cell?.s?.fg).toBe("#ffffff");
+      expect(cell?.s?.borders?.bottom).toEqual({ style: "medium", color: "blue" });
+      expect(cell?.s?.borders?.top).toEqual({ style: "dashed", color: "#ff00aa" });
+    }
+  });
+
   it("prunes cleared cells so sparse storage stays clean", () => {
     const wb = createEmptyWorkbook();
     const sheet = wb.sheets[0]!;

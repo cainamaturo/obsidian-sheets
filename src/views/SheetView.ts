@@ -27,6 +27,7 @@ import {
   openRowContextMenu,
 } from "../ui/menus";
 import { MobileBar } from "../ui/MobileBar";
+import { PopoverManager } from "../ui/Popover";
 import { SheetTabs } from "../ui/SheetTabs";
 import { SheetToolbar } from "../ui/SheetToolbar";
 import { VirtualGrid } from "../ui/VirtualGrid";
@@ -38,6 +39,7 @@ const AUTOSAVE_DELAY_MS = 1000;
 export class SheetView extends TextFileView {
   private store: WorkbookStore | null = null;
   private unsubscribeStore: (() => void) | null = null;
+  private popovers: PopoverManager | null = null;
   private toolbar: SheetToolbar | null = null;
   private formulaBar: FormulaBar | null = null;
   private findBar: FindBar | null = null;
@@ -332,23 +334,43 @@ export class SheetView extends TextFileView {
       },
     });
 
-    this.toolbar = new SheetToolbar(toolbarHost, this.store, this.grid, {
-      getDefaultCurrency: () => resolveEffectiveCurrency(this.plugin.settings),
-      getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
-      onToggleFind: () => this.findBar?.toggle(),
-      onCopyMarkdown: () => {
-        void this.copySelectionAsMarkdown();
+    this.popovers = new PopoverManager(this.rootEl);
+
+    this.toolbar = new SheetToolbar(
+      toolbarHost,
+      this.store,
+      this.grid,
+      this.popovers,
+      {
+        getDefaultCurrency: () => resolveEffectiveCurrency(this.plugin.settings),
+        getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
+        getCustomCurrencies: () => this.plugin.settings.customCurrencies,
+        getRecentColors: () => this.plugin.settings.recentColors,
+        onSaveRecentColor: (hex) => {
+          const next = [
+            hex,
+            ...this.plugin.settings.recentColors.filter(
+              (c) => c.toLowerCase() !== hex.toLowerCase(),
+            ),
+          ].slice(0, 6);
+          this.plugin.settings.recentColors = next;
+          void this.plugin.saveSettings();
+        },
+        onToggleFind: () => this.findBar?.toggle(),
+        onCopyMarkdown: () => {
+          void this.copySelectionAsMarkdown();
+        },
+        onExportMarkdown: () => {
+          void this.exportToMarkdownFile();
+        },
+        onExportCsv: () => {
+          void this.exportToCsvFile();
+        },
+        onImportCsv: () => {
+          this.importCsvIntoNewTab();
+        },
       },
-      onExportMarkdown: () => {
-        void this.exportToMarkdownFile();
-      },
-      onExportCsv: () => {
-        void this.exportToCsvFile();
-      },
-      onImportCsv: () => {
-        this.importCsvIntoNewTab();
-      },
-    });
+    );
 
     this.formulaBar = new FormulaBar(formulaHost, this.store, this.grid);
 
@@ -376,6 +398,7 @@ export class SheetView extends TextFileView {
       },
     });
 
+    this.addChild(this.popovers);
     this.addChild(this.toolbar);
     this.addChild(this.formulaBar);
     this.addChild(this.findBar);
@@ -385,6 +408,10 @@ export class SheetView extends TextFileView {
   }
 
   private teardownUI(): void {
+    if (this.popovers) {
+      this.removeChild(this.popovers);
+      this.popovers = null;
+    }
     if (this.mobileBar) {
       this.removeChild(this.mobileBar);
       this.mobileBar = null;

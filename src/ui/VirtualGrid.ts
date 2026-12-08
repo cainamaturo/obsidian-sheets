@@ -22,6 +22,7 @@ import {
 } from "../model/types";
 import type { InternalClipboardBlock, WorkbookStore } from "../state/store";
 import { renderCellDisplayContent } from "./cellContent";
+import { applyCellVisualStyles } from "./cellStyles";
 
 export interface GridCallbacks {
   getFormatOptions: () => FormatOptions;
@@ -1403,13 +1404,26 @@ export class VirtualGrid extends Component {
     }
 
     const s = cell?.s;
-    if (s?.bold) el.addClass("os-bold");
-    if (s?.italic) el.addClass("os-italic");
-    if (s?.strike) el.addClass("os-strike");
-    if (s?.code) el.addClass("os-code");
-    if (s?.wrap) el.addClass("os-wrap");
-    if (s?.bg) el.addClass(`os-bg-${s.bg}`);
-    if (s?.fg) el.addClass(`os-fg-${s.fg}`);
+    applyCellVisualStyles(el, s);
+
+    // 3-state text overflow mode: overflow (default) | wrap | clip
+    const overflowMode = s?.overflow ?? (s?.wrap ? "wrap" : "overflow");
+    if (overflowMode === "wrap") {
+      el.addClass("os-wrap");
+    } else if (overflowMode === "clip") {
+      el.addClass("os-clip");
+    } else if (display && align === "left") {
+      // Allow visual spill only when immediate right neighbor is empty
+      const rightVal =
+        c + 1 < sheet.colCount
+          ? this.store.getEvaluatedValue(r, c + 1, sheet)
+          : "__edge__";
+      const rightCell =
+        c + 1 < sheet.colCount ? this.store.getCellData(r, c + 1, sheet) : undefined;
+      if (rightVal === null && !rightCell?.f && !rightCell?.v) {
+        el.addClass("os-overflow-spill");
+      }
+    }
 
     el.empty();
     const inner = el.createSpan({ cls: "os-cell-inner" });

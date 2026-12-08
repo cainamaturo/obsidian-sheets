@@ -12,18 +12,23 @@ import {
   setColumnMeta,
 } from "./document";
 import {
+  BORDER_STYLES,
   CELL_ALIGNS,
   FORMAT_TYPES,
-  SEMANTIC_COLORS,
+  isValidColorValue,
+  TEXT_OVERFLOW_MODES,
+  type BorderEdge,
+  type BorderStyleKind,
   type CellAlign,
+  type CellBorders,
   type CellData,
   type CellFormat,
   type CellStyle,
   type ColumnMeta,
   type FormatType,
   type RowMeta,
-  type SemanticColor,
   type SheetData,
+  type TextOverflowMode,
   type WorkbookData,
 } from "./types";
 
@@ -38,7 +43,8 @@ export type ParseWorkbookResult =
 
 const ALIGN_SET = new Set<string>(CELL_ALIGNS);
 const FORMAT_SET = new Set<string>(FORMAT_TYPES);
-const COLOR_SET = new Set<string>(SEMANTIC_COLORS);
+const OVERFLOW_SET = new Set<string>(TEXT_OVERFLOW_MODES);
+const BORDER_STYLE_SET = new Set<string>(BORDER_STYLES);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -280,6 +286,32 @@ function parseFormat(raw: unknown): CellFormat | undefined {
   return cleanCellFormat(fmt);
 }
 
+function parseBorderEdge(raw: unknown): BorderEdge | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (typeof raw.style !== "string" || !BORDER_STYLE_SET.has(raw.style)) {
+    return undefined;
+  }
+  const edge: BorderEdge = { style: raw.style as BorderStyleKind };
+  if (isValidColorValue(raw.color)) {
+    edge.color = raw.color;
+  }
+  return edge;
+}
+
+function parseBorders(raw: unknown): CellBorders | undefined {
+  if (!isRecord(raw)) return undefined;
+  const borders: CellBorders = {};
+  const top = parseBorderEdge(raw.top);
+  const right = parseBorderEdge(raw.right);
+  const bottom = parseBorderEdge(raw.bottom);
+  const left = parseBorderEdge(raw.left);
+  if (top) borders.top = top;
+  if (right) borders.right = right;
+  if (bottom) borders.bottom = bottom;
+  if (left) borders.left = left;
+  return Object.keys(borders).length > 0 ? borders : undefined;
+}
+
 function parseStyle(raw: unknown): CellStyle | undefined {
   if (!isRecord(raw)) return undefined;
   const style: CellStyle = {};
@@ -287,16 +319,30 @@ function parseStyle(raw: unknown): CellStyle | undefined {
   if (raw.italic === true) style.italic = true;
   if (raw.strike === true) style.strike = true;
   if (raw.code === true) style.code = true;
+  if (
+    typeof raw.fontSize === "number" &&
+    Number.isFinite(raw.fontSize) &&
+    raw.fontSize >= 8 &&
+    raw.fontSize <= 48
+  ) {
+    style.fontSize = Math.round(raw.fontSize);
+  }
   if (typeof raw.align === "string" && ALIGN_SET.has(raw.align)) {
     style.align = raw.align as CellAlign;
   }
-  if (raw.wrap === true) style.wrap = true;
-  if (typeof raw.bg === "string" && COLOR_SET.has(raw.bg)) {
-    style.bg = raw.bg as SemanticColor;
+  if (typeof raw.overflow === "string" && OVERFLOW_SET.has(raw.overflow)) {
+    style.overflow = raw.overflow as TextOverflowMode;
+  } else if (raw.wrap === true) {
+    style.overflow = "wrap";
   }
-  if (typeof raw.fg === "string" && COLOR_SET.has(raw.fg)) {
-    style.fg = raw.fg as SemanticColor;
+  if (isValidColorValue(raw.bg)) {
+    style.bg = raw.bg;
   }
+  if (isValidColorValue(raw.fg)) {
+    style.fg = raw.fg;
+  }
+  const borders = parseBorders(raw.borders);
+  if (borders) style.borders = borders;
   const fmt = parseFormat(raw.format);
   if (fmt) style.format = fmt;
   return cleanCellStyle(style);

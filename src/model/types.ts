@@ -11,6 +11,43 @@ export const SEMANTIC_COLORS = [
 ] as const;
 
 export type SemanticColor = (typeof SEMANTIC_COLORS)[number];
+export type HexColor = `#${string}`;
+export type ColorValue = SemanticColor | HexColor;
+
+export const TEXT_OVERFLOW_MODES = ["overflow", "wrap", "clip"] as const;
+export type TextOverflowMode = (typeof TEXT_OVERFLOW_MODES)[number];
+
+export const BORDER_STYLES = [
+  "thin",
+  "medium",
+  "dashed",
+  "dotted",
+  "double",
+] as const;
+export type BorderStyleKind = (typeof BORDER_STYLES)[number];
+
+export interface BorderEdge {
+  style: BorderStyleKind;
+  color?: ColorValue;
+}
+
+export interface CellBorders {
+  top?: BorderEdge;
+  right?: BorderEdge;
+  bottom?: BorderEdge;
+  left?: BorderEdge;
+}
+
+export const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function isSemanticColor(value: string): value is SemanticColor {
+  return (SEMANTIC_COLORS as readonly string[]).includes(value);
+}
+
+export function isValidColorValue(value: unknown): value is ColorValue {
+  if (typeof value !== "string") return false;
+  return isSemanticColor(value) || HEX_COLOR_RE.test(value);
+}
 
 export const CELL_ALIGNS = ["left", "center", "right"] as const;
 export type CellAlign = (typeof CELL_ALIGNS)[number];
@@ -37,10 +74,14 @@ export interface CellStyle {
   italic?: boolean;
   strike?: boolean;
   code?: boolean;
+  fontSize?: number;
   align?: CellAlign;
+  /** Legacy boolean kept only for backward-compatible reading; canonical field is `overflow`. */
   wrap?: boolean;
-  bg?: SemanticColor;
-  fg?: SemanticColor;
+  overflow?: TextOverflowMode;
+  bg?: ColorValue;
+  fg?: ColorValue;
+  borders?: CellBorders;
   format?: CellFormat;
 }
 

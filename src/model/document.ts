@@ -5,14 +5,20 @@ import {
   MAX_COLS,
   MAX_ROWS,
 } from "./address";
-import type {
-  CellData,
-  CellFormat,
-  CellStyle,
-  ColumnMeta,
-  RowMeta,
-  SheetData,
-  WorkbookData,
+import {
+  BORDER_STYLES,
+  isValidColorValue,
+  TEXT_OVERFLOW_MODES,
+  type BorderEdge,
+  type BorderStyleKind,
+  type CellBorders,
+  type CellData,
+  type CellFormat,
+  type CellStyle,
+  type ColumnMeta,
+  type RowMeta,
+  type SheetData,
+  type WorkbookData,
 } from "./types";
 
 export const DEFAULT_ROW_COUNT = 10;
@@ -136,6 +142,34 @@ export function cleanCellFormat(
   return out;
 }
 
+function cleanBorderEdge(edge: BorderEdge | undefined): BorderEdge | undefined {
+  if (!edge) return undefined;
+  if (!(BORDER_STYLES as readonly string[]).includes(edge.style)) {
+    return undefined;
+  }
+  const out: BorderEdge = { style: edge.style };
+  if (edge.color && isValidColorValue(edge.color)) {
+    out.color = edge.color.startsWith("#") ? (edge.color.toLowerCase() as `#${string}`) : edge.color;
+  }
+  return out;
+}
+
+export function cleanCellBorders(
+  borders: CellBorders | undefined,
+): CellBorders | undefined {
+  if (!borders) return undefined;
+  const out: CellBorders = {};
+  const top = cleanBorderEdge(borders.top);
+  const right = cleanBorderEdge(borders.right);
+  const bottom = cleanBorderEdge(borders.bottom);
+  const left = cleanBorderEdge(borders.left);
+  if (top) out.top = top;
+  if (right) out.right = right;
+  if (bottom) out.bottom = bottom;
+  if (left) out.left = left;
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export function cleanCellStyle(
   style: CellStyle | undefined,
 ): CellStyle | undefined {
@@ -145,10 +179,31 @@ export function cleanCellStyle(
   if (style.italic) out.italic = true;
   if (style.strike) out.strike = true;
   if (style.code) out.code = true;
+  if (
+    typeof style.fontSize === "number" &&
+    Number.isFinite(style.fontSize) &&
+    style.fontSize >= 8 &&
+    style.fontSize <= 48
+  ) {
+    out.fontSize = Math.round(style.fontSize);
+  }
   if (style.align) out.align = style.align;
-  if (style.wrap) out.wrap = true;
-  if (style.bg) out.bg = style.bg;
-  if (style.fg) out.fg = style.fg;
+  if (
+    style.overflow &&
+    (TEXT_OVERFLOW_MODES as readonly string[]).includes(style.overflow)
+  ) {
+    out.overflow = style.overflow;
+  } else if (style.wrap) {
+    out.overflow = "wrap";
+  }
+  if (style.bg && isValidColorValue(style.bg)) {
+    out.bg = style.bg.startsWith("#") ? (style.bg.toLowerCase() as `#${string}`) : style.bg;
+  }
+  if (style.fg && isValidColorValue(style.fg)) {
+    out.fg = style.fg.startsWith("#") ? (style.fg.toLowerCase() as `#${string}`) : style.fg;
+  }
+  const borders = cleanCellBorders(style.borders);
+  if (borders) out.borders = borders;
   const fmt = cleanCellFormat(style.format);
   if (fmt) out.format = fmt;
   return Object.keys(out).length > 0 ? out : undefined;

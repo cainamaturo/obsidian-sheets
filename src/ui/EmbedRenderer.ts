@@ -23,6 +23,7 @@ import {
 import { parseWorkbookJson } from "../model/schema";
 import { isCellError, type CellRange, type SheetData } from "../model/types";
 import { renderCellDisplayContent } from "./cellContent";
+import { applyCellVisualStyles } from "./cellStyles";
 
 const MAX_EMBED_ROWS = 50;
 const MAX_EMBED_COLS = 20;
@@ -185,11 +186,7 @@ async function renderSheetEmbedInto(
       });
       if (typeof val === "number") td.addClass("os-numeric");
       if (isCellError(val)) td.addClass("os-cell-error");
-      if (cell?.s?.bold) td.addClass("os-bold");
-      if (cell?.s?.italic) td.addClass("os-italic");
-      if (cell?.s?.strike) td.addClass("os-strike");
-      if (cell?.s?.bg) td.addClass(`os-bg-${cell.s.bg}`);
-      if (cell?.s?.fg) td.addClass(`os-fg-${cell.s.fg}`);
+      applyCellVisualStyles(td, cell?.s);
 
       renderCellDisplayContent(td, display, app, file.path);
     }
