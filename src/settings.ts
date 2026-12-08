@@ -243,7 +243,8 @@ export class SheetsSettingTab extends PluginSettingTab {
               );
               this.plugin.settings.customCurrencies = [...existing, def];
               void this.plugin.saveSettings().then(() => {
-                this.update();
+                if (requireApiVersion("1.13.0")) this.update();
+                else this.display();
               });
             }).open();
           },
@@ -251,7 +252,8 @@ export class SheetsSettingTab extends PluginSettingTab {
         onDelete: (index: number) => {
           this.plugin.settings.customCurrencies.splice(index, 1);
           void this.plugin.saveSettings().then(() => {
-            this.update();
+            if (requireApiVersion("1.13.0")) this.update();
+            else this.display();
           });
         },
         items: this.plugin.settings.customCurrencies.map((c) => ({
@@ -381,220 +383,107 @@ export class SheetsSettingTab extends PluginSettingTab {
   override display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    const s = this.plugin.settings as unknown as Record<string, unknown>;
 
-    new Setting(containerEl).setName(t("set.grp.fmt")).setHeading();
+    const asStr = (val: unknown, fallback: string | number = ""): string =>
+      typeof val === "string" || typeof val === "number"
+        ? String(val)
+        : String(fallback);
 
-    new Setting(containerEl)
-      .setName(t("set.curr.name"))
-      .setDesc(t("set.curr.desc"))
-      .addDropdown((dropdown) => {
-        dropdown.addOptions(this.getCurrencyDropdownOptions());
-        dropdown
-          .setValue(this.plugin.settings.defaultCurrency)
-          .onChange((value) => {
-            this.plugin.settings.defaultCurrency = value || "auto";
-            void this.plugin.saveSettings();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t("set.loc.name"))
-      .setDesc(t("set.loc.desc"))
-      .addText((text) =>
-        text
-          .setPlaceholder(t("set.loc.ph"))
-          .setValue(this.plugin.settings.locale)
-          .onChange((value) => {
-            this.plugin.settings.locale = value.trim();
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.dec.name"))
-      .setDesc(t("set.dec.desc"))
-      .addSlider((slider) =>
-        slider
-          .setLimits(0, 6, 1)
-          .setValue(this.plugin.settings.defaultDecimals)
-          .onChange((value) => {
-            this.plugin.settings.defaultDecimals = value;
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.locFn.name"))
-      .setDesc(t("set.locFn.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.localizedFormulas)
-          .onChange((value) => {
-            this.plugin.settings.localizedFormulas = value;
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.grp.cc"))
-      .setDesc(t("set.cc.desc"))
-      .addButton((btn) =>
-        btn.setButtonText(t("set.cc.addBtn")).onClick(() => {
-          new CustomCurrencyModal(this.app, (def) => {
-            const existing = this.plugin.settings.customCurrencies.filter(
-              (c) => c.code !== def.code,
+    for (const def of this.getSettingDefinitions()) {
+      if (!("type" in def)) continue;
+      if (def.type === "list" && "addItem" in def) {
+        const listSetting = new Setting(containerEl)
+          .setName(def.heading ?? "")
+          .setDesc(t("set.cc.desc"));
+        if (def.addItem) {
+          const addItem = def.addItem;
+          listSetting.addButton((b) =>
+            b.setButtonText(t("set.cc.addBtn")).onClick(() => addItem.action(b.buttonEl)),
+          );
+        }
+        (def.items ?? []).forEach((item, idx) => {
+          new Setting(containerEl)
+            .setName(item.name)
+            .setDesc(item.desc ?? "")
+            .addExtraButton((b) =>
+              b
+                .setIcon("trash-2")
+                .setTooltip(t("set.cc.remove"))
+                .onClick(() => {
+                  def.onDelete?.(idx);
+                  this.display();
+                }),
             );
-            this.plugin.settings.customCurrencies = [...existing, def];
-            void this.plugin.saveSettings().then(() => this.display());
-          }).open();
-        }),
-      );
+        });
+        continue;
+      }
 
-    for (let i = 0; i < this.plugin.settings.customCurrencies.length; i++) {
-      const c = this.plugin.settings.customCurrencies[i]!;
-      new Setting(containerEl)
-        .setName(`${c.code} (${c.symbol})`)
-        .setDesc(
-          t("set.cc.itemDesc", {
-            name: c.name,
-            decimals: c.decimals,
-            pos: t(c.position === "suffix" ? "set.cc.suffix" : "set.cc.prefix"),
-          }),
-        )
-        .addExtraButton((btn) =>
-          btn
-            .setIcon("trash-2")
-            .setTooltip(t("set.cc.remove"))
-            .onClick(() => {
-              this.plugin.settings.customCurrencies.splice(i, 1);
-              void this.plugin.saveSettings().then(() => this.display());
-            }),
-        );
-    }
+      if (def.type !== "group") continue;
+      if (def.heading) new Setting(containerEl).setName(def.heading).setHeading();
 
-    new Setting(containerEl).setName(t("set.grp.new")).setHeading();
+      for (const item of def.items ?? []) {
+        if ("type" in item) continue;
+        const row = new Setting(containerEl)
+          .setName(item.name)
+          .setDesc(item.desc ?? "");
+        const ctrl = item.control;
+        if (!ctrl) continue;
 
-    new Setting(containerEl)
-      .setName(t("set.cols.name"))
-      .setDesc(t("set.cols.desc"))
-      .addText((text) =>
-        text
-          .setPlaceholder("5")
-          .setValue(String(this.plugin.settings.defaultColCount))
-          .onChange((value) => {
-            const parsed = Number.parseInt(value, 10);
-            if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 1000) {
-              this.plugin.settings.defaultColCount = parsed;
-              void this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.rows.name"))
-      .setDesc(t("set.rows.desc"))
-      .addText((text) =>
-        text
-          .setPlaceholder("10")
-          .setValue(String(this.plugin.settings.defaultRowCount))
-          .onChange((value) => {
-            const parsed = Number.parseInt(value, 10);
-            if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 10000) {
-              this.plugin.settings.defaultRowCount = parsed;
-              void this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.frz.name"))
-      .setDesc(t("set.frz.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.freezeFirstRow)
-          .onChange((value) => {
-            this.plugin.settings.freezeFirstRow = value;
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.dir.name"))
-      .setDesc(t("set.dir.desc"))
-      .addText((text) =>
-        text
-          .setPlaceholder(t("set.dir.ph"))
-          .setValue(this.plugin.settings.defaultFolder)
-          .onChange((value) => {
-            this.plugin.settings.defaultFolder = value.trim();
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl).setName(t("set.grp.ui")).setHeading();
-
-    for (const item of UI_VISIBILITY_ITEMS) {
-      new Setting(containerEl)
-        .setName(t(item.nameKey))
-        .setDesc(t(item.descKey))
-        .addToggle((toggle) =>
-          toggle
-            .setValue(this.plugin.settings[item.key])
-            .onChange((value) => {
-              this.plugin.settings[item.key] = value;
+        if (ctrl.type === "toggle") {
+          row.addToggle((tg) =>
+            tg.setValue(Boolean(s[ctrl.key])).onChange((v) => {
+              s[ctrl.key] = v;
               void this.plugin.saveSettings();
             }),
-        );
+          );
+        } else if (ctrl.type === "dropdown") {
+          row.addDropdown((dd) => {
+            dd.addOptions(ctrl.options);
+            dd.setValue(asStr(s[ctrl.key], ctrl.defaultValue)).onChange((v) => {
+              s[ctrl.key] = v;
+              void this.plugin.saveSettings();
+            });
+          });
+        } else if (ctrl.type === "slider") {
+          row.addSlider((sl) =>
+            sl
+              .setLimits(ctrl.min, ctrl.max, ctrl.step)
+              .setValue(Number(s[ctrl.key] ?? ctrl.defaultValue))
+              .onChange((v) => {
+                s[ctrl.key] = v;
+                void this.plugin.saveSettings();
+              }),
+          );
+        } else if (ctrl.type === "text") {
+          row.addText((tx) =>
+            tx
+              .setPlaceholder(ctrl.placeholder ?? "")
+              .setValue(asStr(s[ctrl.key], ""))
+              .onChange((v) => {
+                s[ctrl.key] = v.trim();
+                void this.plugin.saveSettings();
+              }),
+          );
+        } else if (ctrl.type === "number") {
+          row.addText((tx) =>
+            tx
+              .setValue(asStr(s[ctrl.key], ctrl.defaultValue))
+              .onChange((v) => {
+                const n = Number.parseInt(v, 10);
+                if (
+                  Number.isInteger(n) &&
+                  (ctrl.min === undefined || n >= ctrl.min) &&
+                  (ctrl.max === undefined || n <= ctrl.max)
+                ) {
+                  s[ctrl.key] = n;
+                  void this.plugin.saveSettings();
+                }
+              }),
+          );
+        }
+      }
     }
-
-    new Setting(containerEl).setName(t("set.grp.app")).setHeading();
-
-    new Setting(containerEl)
-      .setName(t("set.strp.name"))
-      .setDesc(t("set.strp.desc"))
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.stripedRows)
-          .onChange((value) => {
-            this.plugin.settings.stripedRows = value;
-            void this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName(t("set.dens.name"))
-      .setDesc(t("set.dens.desc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("compact", t("set.dens.comp"))
-          .addOption("comfortable", t("set.dens.comf"))
-          .setValue(this.plugin.settings.rowDensity)
-          .onChange((value) => {
-            if (value === "compact" || value === "comfortable") {
-              this.plugin.settings.rowDensity = value;
-              void this.plugin.saveSettings();
-            }
-          }),
-      );
-
-    new Setting(containerEl).setName(t("set.grp.io")).setHeading();
-
-    new Setting(containerEl)
-      .setName(t("set.csv.name"))
-      .setDesc(t("set.csv.desc"))
-      .addDropdown((dropdown) =>
-        dropdown
-          .addOption("auto", t("set.csv.auto"))
-          .addOption(",", t("set.csv.comma"))
-          .addOption(";", t("set.csv.semi"))
-          .setValue(this.plugin.settings.csvDelimiter)
-          .onChange((value) => {
-            if (value === "auto" || value === "," || value === ";") {
-              this.plugin.settings.csvDelimiter = value;
-              void this.plugin.saveSettings();
-            }
-          }),
-      );
   }
 }
 

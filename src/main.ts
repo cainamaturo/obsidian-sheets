@@ -30,6 +30,7 @@ import {
   registerNativeSheetEmbed,
   SheetEmbedChild,
 } from "./ui/EmbedRenderer";
+import { SheetGraphSync } from "./ui/SheetGraphSync";
 import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
 
 export default class SheetsPlugin extends Plugin {
@@ -177,6 +178,7 @@ export default class SheetsPlugin extends Plugin {
       });
     }
 
+    this.addChild(new SheetGraphSync(this.app));
     this.addSettingTab(new SheetsSettingTab(this.app, this));
   }
 
