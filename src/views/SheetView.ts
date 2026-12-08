@@ -16,6 +16,7 @@ import {
 } from "../model/schema";
 import { settingsToFormatOptions } from "../settings";
 import { WorkbookStore } from "../state/store";
+import { VirtualGrid } from "../ui/VirtualGrid";
 
 export const VIEW_TYPE_SHEET = "sheets-view";
 
@@ -24,6 +25,7 @@ const AUTOSAVE_DELAY_MS = 1000;
 export class SheetView extends TextFileView {
   private store: WorkbookStore | null = null;
   private unsubscribeStore: (() => void) | null = null;
+  private grid: VirtualGrid | null = null;
   private canSave = false;
   private lastSerialized = "";
   private saveTimer: number | null = null;
@@ -54,7 +56,6 @@ export class SheetView extends TextFileView {
 
   override getViewData(): string {
     if (!this.canSave || !this.store) {
-      // Never overwrite an unread or parse-errored file with empty text.
       return this.data;
     }
     const serialized = serializeWorkbook(this.store.getWorkbook());
@@ -63,7 +64,6 @@ export class SheetView extends TextFileView {
   }
 
   override setViewData(data: string, clear: boolean): void {
-    // Ignore round-trip echo from our own autosave so editing/scroll state stays intact.
     if (!clear && this.store && data === this.lastSerialized) {
       return;
     }
@@ -72,6 +72,7 @@ export class SheetView extends TextFileView {
     const parsed = parseWorkbookJson(data);
     if (!parsed.ok) {
       this.canSave = false;
+      this.teardownUI();
       this.teardownStore();
       this.renderErrorState(parsed);
       return;
@@ -82,25 +83,29 @@ export class SheetView extends TextFileView {
 
     if (this.store && !clear) {
       this.store.replaceWorkbook(parsed.workbook, { preserveSelection: true });
-    } else {
-      this.teardownStore();
-      this.store = new WorkbookStore(parsed.workbook);
-      this.unsubscribeStore = this.store.subscribe((evt) => {
-        if (evt.type === "cells" || evt.type === "structure" || evt.type === "sheet") {
-          if (this.store?.isDirty()) {
-            this.scheduleSave();
-          }
-        }
-      });
+      this.grid?.refreshAll();
+      return;
     }
 
-    this.renderSheetShell();
+    this.teardownUI();
+    this.teardownStore();
+    this.store = new WorkbookStore(parsed.workbook);
+    this.unsubscribeStore = this.store.subscribe((evt) => {
+      if (evt.type === "cells" || evt.type === "structure" || evt.type === "sheet") {
+        if (this.store?.isDirty()) {
+          this.scheduleSave();
+        }
+      }
+    });
+
+    this.mountUI();
   }
 
   override clear(): void {
     this.cancelPendingSave();
     this.canSave = false;
     this.lastSerialized = "";
+    this.teardownUI();
     this.teardownStore();
     this.rootEl?.empty();
   }
@@ -123,6 +128,7 @@ export class SheetView extends TextFileView {
 
   override async onClose(): Promise<void> {
     this.flushPendingSave();
+    this.teardownUI();
     this.teardownStore();
     this.contentEl.empty();
     this.rootEl = null;
@@ -131,9 +137,7 @@ export class SheetView extends TextFileView {
 
   onSettingsChanged(): void {
     this.applyDisplayClasses();
-    if (this.store) {
-      this.renderSheetShell();
-    }
+    this.grid?.refreshAll();
   }
 
   async exportToMarkdownFile(): Promise<void> {
@@ -205,21 +209,26 @@ export class SheetView extends TextFileView {
     this.rootEl.toggleClass("os-hide-formula-bar", !s.showFormulaBar);
   }
 
-  private renderSheetShell(): void {
+  private mountUI(): void {
     if (!this.rootEl || !this.store) return;
     this.rootEl.empty();
     this.applyDisplayClasses();
 
-    const sheet = this.store.getActiveSheet();
-    const placeholder = this.rootEl.createDiv({ cls: "os-status-card" });
-    placeholder.createDiv({
-      cls: "os-status-title",
-      text: sheet.name,
+    const gridHost = this.rootEl.createDiv({ cls: "os-grid-host" });
+    this.grid = new VirtualGrid(gridHost, this.app, this.store, {
+      getFormatOptions: () => settingsToFormatOptions(this.plugin.settings),
+      getSourcePath: () => this.file?.path ?? "",
+      getRowBaseHeight: () =>
+        this.plugin.settings.rowDensity === "compact" ? 26 : 32,
     });
-    placeholder.createDiv({
-      cls: "os-status-desc",
-      text: `${sheet.rowCount} rows × ${sheet.colCount} columns · ${Object.keys(sheet.cells).length} populated cells`,
-    });
+    this.addChild(this.grid);
+  }
+
+  private teardownUI(): void {
+    if (this.grid) {
+      this.removeChild(this.grid);
+      this.grid = null;
+    }
   }
 
   private renderErrorState(

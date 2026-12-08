@@ -1,0 +1,1442 @@
+import { App, Component, Platform } from "obsidian";
+import {
+  formatCellValue,
+  resolveEffectiveAlign,
+  resolveEffectiveFormat,
+  type FormatOptions,
+} from "../format/formatter";
+import { parseTsv, serializeTsv } from "../io/tsv";
+import { colIndexToLabel, coordToAddress, normalizeRange } from "../model/address";
+import {
+  DEFAULT_COL_WIDTH,
+  DEFAULT_ROW_HEIGHT,
+  getColumnMeta,
+  getRowMeta,
+  getSheetUsedBounds,
+} from "../model/document";
+import {
+  isCellError,
+  type CellCoord,
+  type CellRange,
+  type SheetData,
+} from "../model/types";
+import type { InternalClipboardBlock, WorkbookStore } from "../state/store";
+import { renderCellDisplayContent } from "./cellContent";
+
+export interface GridCallbacks {
+  getFormatOptions: () => FormatOptions;
+  getSourcePath: () => string;
+  getRowBaseHeight: () => number;
+  onEditStateChange?: (editing: {
+    active: boolean;
+    coord: CellCoord;
+    value: string;
+  }) => void;
+  onFormulaReferencePick?: (ref: string) => void;
+  onOpenCellMenu?: (evt: MouseEvent, coord: CellCoord) => void;
+  onOpenColMenu?: (evt: MouseEvent, col: number) => void;
+  onOpenRowMenu?: (evt: MouseEvent, row: number) => void;
+  onRequestFind?: () => void;
+}
+
+const ROW_HEADER_WIDTH = 44;
+const COL_HEADER_HEIGHT = 28;
+const OVERSCAN_ROWS = 5;
+const OVERSCAN_COLS = 2;
+
+export class VirtualGrid extends Component {
+  private viewportEl: HTMLElement;
+  private sizerEl: HTMLElement;
+  private cornerEl: HTMLElement;
+  private colHeadersEl: HTMLElement;
+  private rowHeadersEl: HTMLElement;
+  private cellsLayerEl: HTMLElement;
+  private selectionEl: HTMLElement;
+  private activeBoxEl: HTMLElement;
+  private fillHandleEl: HTMLElement;
+  private fillPreviewEl: HTMLElement;
+  private editorEl: HTMLInputElement;
+
+  private colOffsets = new Float64Array(0);
+  private rowOffsets = new Float64Array(0);
+  private totalWidth = 0;
+  private totalHeight = 0;
+
+  private renderedCells = new Map<string, HTMLElement>();
+  private renderedColHeaders = new Map<number, HTMLElement>();
+  private renderedRowHeaders = new Map<number, HTMLElement>();
+
+  private rafPending = false;
+  private isEditing = false;
+  private isComposing = false;
+  private editCoord: CellCoord = { row: 0, col: 0 };
+  private editOriginalValue = "";
+
+  // Pointer drag state
+  private dragMode: "none" | "select" | "resize-col" | "fill" = "none";
+  private dragResizeCol = -1;
+  private dragResizeStartX = 0;
+  private dragResizeInitialWidth = DEFAULT_COL_WIDTH;
+  private dragFillSource: CellRange | null = null;
+  private dragFillTarget: CellRange | null = null;
+
+  // Touch browse-first / long-press state
+  private lastTapTime = 0;
+  private lastTapKey = "";
+  private longPressTimer: number | null = null;
+
+  // Internal clipboard for preserving formulas & styles on copy/paste
+  private internalClipboard: {
+    origin: CellCoord;
+    block: InternalClipboardBlock;
+    tsv: string;
+  } | null = null;
+
+  private resizeObserver: ResizeObserver | null = null;
+
+  constructor(
+    private readonly containerEl: HTMLElement,
+    private readonly app: App,
+    private readonly store: WorkbookStore,
+    private readonly callbacks: GridCallbacks,
+  ) {
+    super();
+
+    this.viewportEl = this.containerEl.createDiv({
+      cls: "os-grid-viewport",
+      attr: {
+        tabindex: "0",
+        role: "region",
+        "aria-label": "Spreadsheet grid",
+      },
+    });
+
+    this.sizerEl = this.viewportEl.createDiv({
+      cls: "os-grid-sizer",
+      attr: { role: "grid" },
+    });
+
+    this.cellsLayerEl = this.sizerEl.createDiv({ cls: "os-cells-layer" });
+    this.selectionEl = this.sizerEl.createDiv({ cls: "os-selection-box os-hidden" });
+    this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
+    this.activeBoxEl = this.sizerEl.createDiv({ cls: "os-active-box" });
+    this.fillHandleEl = this.activeBoxEl.createDiv({
+      cls: "os-fill-handle",
+      attr: { "aria-hidden": "true" },
+    });
+
+    this.colHeadersEl = this.sizerEl.createDiv({ cls: "os-col-headers" });
+    this.rowHeadersEl = this.sizerEl.createDiv({ cls: "os-row-headers" });
+    this.cornerEl = this.sizerEl.createDiv({
+      cls: "os-corner",
+      attr: {
+        role: "button",
+        "aria-label": "Select all cells",
+      },
+    });
+
+    this.editorEl = this.sizerEl.createEl("input", {
+      type: "text",
+      cls: "os-cell-editor os-hidden",
+      attr: {
+        "aria-label": "Cell value editor",
+        autocomplete: "off",
+        spellcheck: "false",
+      },
+    });
+  }
+
+  override onload(): void {
+    this.bindEvents();
+    this.rebuildMetrics();
+    this.renderVisible(true);
+
+    const unsubscribe = this.store.subscribe((evt) => {
+      if (evt.type === "structure" || evt.type === "sheet" || evt.type === "reset") {
+        if (this.isEditing) this.cancelEdit();
+        this.rebuildMetrics();
+        this.clearRenderedCaches();
+        this.renderVisible(true);
+      } else if (evt.type === "cells") {
+        this.refreshRenderedCells();
+        this.updateSelectionOverlay();
+      } else if (evt.type === "selection") {
+        this.updateSelectionOverlay();
+        this.updateHeaderHighlights();
+      }
+    });
+    this.register(unsubscribe);
+
+    this.resizeObserver = new ResizeObserver(() => {
+      this.scheduleRender();
+    });
+    this.resizeObserver.observe(this.viewportEl);
+    this.register(() => {
+      this.resizeObserver?.disconnect();
+      this.resizeObserver = null;
+      this.clearLongPress();
+    });
+  }
+
+  focus(): void {
+    if (this.isEditing) {
+      this.editorEl.focus();
+    } else {
+      this.viewportEl.focus({ preventScroll: true });
+    }
+  }
+
+  refreshAll(): void {
+    this.rebuildMetrics();
+    this.clearRenderedCaches();
+    this.renderVisible(true);
+  }
+
+  isCurrentlyEditing(): boolean {
+    return this.isEditing;
+  }
+
+  getEditingValue(): string {
+    return this.editorEl.value;
+  }
+
+  setEditingValueFromExternal(value: string): void {
+    if (!this.isEditing) {
+      this.startEdit(this.store.getActiveCell(), value);
+    } else {
+      this.editorEl.value = value;
+    }
+  }
+
+  insertTextIntoEditor(snippet: string): void {
+    if (!this.isEditing) {
+      const current = this.store.getRawInputText(
+        this.store.getActiveCell().row,
+        this.store.getActiveCell().col,
+      );
+      this.startEdit(this.store.getActiveCell(), current + snippet);
+      return;
+    }
+    const start = this.editorEl.selectionStart ?? this.editorEl.value.length;
+    const end = this.editorEl.selectionEnd ?? this.editorEl.value.length;
+    const next =
+      this.editorEl.value.slice(0, start) +
+      snippet +
+      this.editorEl.value.slice(end);
+    this.editorEl.value = next;
+    const caret = start + snippet.length;
+    this.editorEl.setSelectionRange(caret, caret);
+    this.editorEl.focus();
+    this.notifyEditState();
+  }
+
+  startEdit(coord?: CellCoord, overrideText?: string): void {
+    const target = coord ?? this.store.getActiveCell();
+    this.store.setSelection(target);
+    this.scrollCellIntoView(target);
+
+    const raw =
+      overrideText !== undefined
+        ? overrideText
+        : this.store.getRawInputText(target.row, target.col);
+
+    this.isEditing = true;
+    this.editCoord = { ...target };
+    this.editOriginalValue = this.store.getRawInputText(target.row, target.col);
+
+    this.positionEditor(target);
+    this.editorEl.value = raw;
+    this.editorEl.removeClass("os-hidden");
+    this.editorEl.focus();
+    const len = raw.length;
+    this.editorEl.setSelectionRange(len, len);
+    this.notifyEditState();
+  }
+
+  commitEdit(moveDir?: "down" | "up" | "right" | "left"): void {
+    if (!this.isEditing) return;
+    const nextVal = this.editorEl.value;
+    const coord = { ...this.editCoord };
+    this.isEditing = false;
+    this.editorEl.addClass("os-hidden");
+
+    if (nextVal !== this.editOriginalValue) {
+      this.store.setCellRaw(coord.row, coord.col, nextVal);
+    }
+
+    this.notifyEditState();
+
+    if (moveDir) {
+      const dr = moveDir === "down" ? 1 : moveDir === "up" ? -1 : 0;
+      const dc = moveDir === "right" ? 1 : moveDir === "left" ? -1 : 0;
+      this.moveActiveCell(dr, dc, false);
+    }
+    this.viewportEl.focus({ preventScroll: true });
+  }
+
+  cancelEdit(): void {
+    if (!this.isEditing) return;
+    this.isEditing = false;
+    this.editorEl.addClass("os-hidden");
+    this.notifyEditState();
+    this.viewportEl.focus({ preventScroll: true });
+  }
+
+  scrollCellIntoView(coord: CellCoord): void {
+    const sheet = this.store.getActiveSheet();
+    const frozenRows = sheet.frozenRows ?? 0;
+    const frozenCols = sheet.frozenCols ?? 0;
+
+    const x = this.getColLeft(coord.col);
+    const w = this.getColWidth(coord.col);
+    const y = this.getRowTop(coord.row);
+    const h = this.getRowHeight(coord.row);
+
+    const frozenW = frozenCols > 0 ? this.getColLeft(frozenCols) : 0;
+    const frozenH = frozenRows > 0 ? this.getRowTop(frozenRows) : 0;
+
+    const viewW = this.viewportEl.clientWidth - ROW_HEADER_WIDTH;
+    const viewH = this.viewportEl.clientHeight - COL_HEADER_HEIGHT;
+
+    if (coord.col >= frozenCols) {
+      if (x < this.viewportEl.scrollLeft + frozenW) {
+        this.viewportEl.scrollLeft = Math.max(0, x - frozenW);
+      } else if (x + w > this.viewportEl.scrollLeft + viewW) {
+        this.viewportEl.scrollLeft = Math.max(0, x + w - viewW);
+      }
+    }
+
+    if (coord.row >= frozenRows) {
+      if (y < this.viewportEl.scrollTop + frozenH) {
+        this.viewportEl.scrollTop = Math.max(0, y - frozenH);
+      } else if (y + h > this.viewportEl.scrollTop + viewH) {
+        this.viewportEl.scrollTop = Math.max(0, y + h - viewH);
+      }
+    }
+  }
+
+  autoFitColumn(col: number): void {
+    const sheet = this.store.getActiveSheet();
+    const used = getSheetUsedBounds(sheet);
+    const maxSampleRow = Math.min(used.maxRow, 500);
+    const fmtOpts = this.callbacks.getFormatOptions();
+    const colMeta = getColumnMeta(sheet, col);
+
+    let maxChars = colIndexToLabel(col).length + 2;
+    for (let r = 0; r <= maxSampleRow; r++) {
+      const cell = this.store.getCellData(r, col, sheet);
+      const val = this.store.getEvaluatedValue(r, col, sheet);
+      if (val === null && !cell) continue;
+      const fmt = resolveEffectiveFormat(cell?.s, colMeta);
+      const text = formatCellValue(val, fmt, fmtOpts);
+      if (text.length > maxChars) maxChars = text.length;
+    }
+
+    const width = Math.max(72, Math.min(420, Math.round(maxChars * 8.2 + 24)));
+    this.store.setColumnWidth(col, width);
+  }
+
+  async copySelectionToClipboard(cut = false): Promise<void> {
+    const range = this.store.getSelection();
+    const sheet = this.store.getActiveSheet();
+    const fmtOpts = this.callbacks.getFormatOptions();
+    const block = this.store.copyRange(range);
+
+    const rows: string[][] = [];
+    for (let r = range.start.row; r <= range.end.row; r++) {
+      const outRow: string[] = [];
+      for (let c = range.start.col; c <= range.end.col; c++) {
+        const cell = this.store.getCellData(r, c, sheet);
+        const fmt = resolveEffectiveFormat(cell?.s, getColumnMeta(sheet, c));
+        const val = this.store.getEvaluatedValue(r, c, sheet);
+        outRow.push(formatCellValue(val, fmt, fmtOpts));
+      }
+      rows.push(outRow);
+    }
+
+    const tsv = serializeTsv(rows);
+    this.internalClipboard = {
+      origin: { ...range.start },
+      block,
+      tsv,
+    };
+
+    try {
+      await this.viewportEl.win.navigator.clipboard.writeText(tsv);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts; internal paste still works.
+    }
+
+    if (cut) {
+      this.store.clearRange(range, { clearStyles: false });
+    }
+  }
+
+  async pasteFromClipboard(): Promise<void> {
+    let text = "";
+    try {
+      text = await this.viewportEl.win.navigator.clipboard.readText();
+    } catch {
+      text = this.internalClipboard?.tsv ?? "";
+    }
+
+    const target = this.store.getActiveCell();
+    if (
+      this.internalClipboard &&
+      (text === "" || text === this.internalClipboard.tsv)
+    ) {
+      this.store.pasteInternalBlock(
+        target,
+        this.internalClipboard.block,
+        this.internalClipboard.origin,
+      );
+      return;
+    }
+
+    if (!text) return;
+    const matrix = parseTsv(text);
+    this.store.pasteTextMatrix(target, matrix);
+  }
+
+  private bindEvents(): void {
+    this.registerDomEvent(
+      this.viewportEl,
+      "scroll",
+      () => {
+        this.scheduleRender();
+      },
+      { passive: true },
+    );
+
+    this.registerDomEvent(this.cornerEl, "click", () => {
+      this.commitEdit();
+      this.store.selectAll();
+      this.viewportEl.focus({ preventScroll: true });
+    });
+
+    this.registerDomEvent(this.viewportEl, "pointerdown", (evt) => {
+      this.handlePointerDown(evt);
+    });
+
+    this.registerDomEvent(this.viewportEl.win, "pointermove", (evt) => {
+      this.handlePointerMove(evt);
+    });
+
+    this.registerDomEvent(this.viewportEl.win, "pointerup", () => {
+      this.handlePointerUp();
+    });
+
+    this.registerDomEvent(this.viewportEl, "dblclick", (evt) => {
+      const target = getEventHtmlElement(evt);
+      if (!target) return;
+
+      const resizeEl = target.closest(".os-col-resize");
+      if (resizeEl?.instanceOf(HTMLElement)) {
+        const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
+        if (col >= 0) this.autoFitColumn(col);
+        return;
+      }
+
+      const cellEl = target.closest(".os-cell");
+      if (cellEl?.instanceOf(HTMLElement)) {
+        const coord = this.readCellDataset(cellEl);
+        if (coord) this.startEdit(coord);
+      }
+    });
+
+    this.registerDomEvent(this.viewportEl, "contextmenu", (evt) => {
+      const target = getEventHtmlElement(evt);
+      if (!target) return;
+
+      const colHdr = target.closest(".os-col-header");
+      if (colHdr?.instanceOf(HTMLElement)) {
+        evt.preventDefault();
+        const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
+        if (col >= 0) {
+          this.store.selectColumn(col);
+          this.callbacks.onOpenColMenu?.(evt, col);
+        }
+        return;
+      }
+
+      const rowHdr = target.closest(".os-row-header");
+      if (rowHdr?.instanceOf(HTMLElement)) {
+        evt.preventDefault();
+        const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
+        if (row >= 0) {
+          this.store.selectRow(row);
+          this.callbacks.onOpenRowMenu?.(evt, row);
+        }
+        return;
+      }
+
+      const cellEl = target.closest(".os-cell");
+      if (cellEl?.instanceOf(HTMLElement)) {
+        evt.preventDefault();
+        const coord = this.readCellDataset(cellEl);
+        if (coord) {
+          const sel = this.store.getSelection();
+          if (
+            coord.row < sel.start.row ||
+            coord.row > sel.end.row ||
+            coord.col < sel.start.col ||
+            coord.col > sel.end.col
+          ) {
+            this.store.setSelection(coord);
+          }
+          this.callbacks.onOpenCellMenu?.(evt, coord);
+        }
+      }
+    });
+
+    this.registerDomEvent(this.viewportEl, "keydown", (evt) => {
+      if (this.isEditing) return;
+      this.handleGridKeyDown(evt);
+    });
+
+    // Inline editor events (with IME composition safety)
+    this.registerDomEvent(this.editorEl, "compositionstart", () => {
+      this.isComposing = true;
+    });
+    this.registerDomEvent(this.editorEl, "compositionend", () => {
+      this.isComposing = false;
+      this.notifyEditState();
+    });
+    this.registerDomEvent(this.editorEl, "input", () => {
+      this.notifyEditState();
+    });
+    this.registerDomEvent(this.editorEl, "keydown", (evt) => {
+      if (this.isComposing) return;
+      if (evt.key === "Enter") {
+        evt.preventDefault();
+        this.commitEdit(evt.shiftKey ? "up" : "down");
+      } else if (evt.key === "Tab") {
+        evt.preventDefault();
+        this.commitEdit(evt.shiftKey ? "left" : "right");
+      } else if (evt.key === "Escape") {
+        evt.preventDefault();
+        this.cancelEdit();
+      }
+    });
+    this.registerDomEvent(this.editorEl, "blur", (evt) => {
+      if (!this.isEditing) return;
+      // Keep edit open if focus moved to formula bar or mobile formula keys
+      const related = asHtmlElement(evt.relatedTarget);
+      if (
+        related &&
+        (related.closest(".os-formula-bar") || related.closest(".os-mobile-bar"))
+      ) {
+        return;
+      }
+      this.commitEdit();
+    });
+  }
+
+  private handlePointerDown(evt: PointerEvent): void {
+    const target = getEventHtmlElement(evt);
+    if (!target) return;
+    if (evt.button !== 0 && evt.pointerType === "mouse") return;
+
+    // Don't intercept clicks inside inline editor or links
+    if (target === this.editorEl || target.closest(".os-cell-link")) {
+      return;
+    }
+
+    // Fill handle drag
+    if (target === this.fillHandleEl) {
+      evt.preventDefault();
+      this.dragMode = "fill";
+      this.dragFillSource = this.store.getSelection();
+      this.dragFillTarget = { ...this.dragFillSource };
+      return;
+    }
+
+    // Column resize drag
+    const resizeEl = target.closest(".os-col-resize");
+    if (resizeEl?.instanceOf(HTMLElement)) {
+      evt.preventDefault();
+      const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
+      if (col >= 0) {
+        this.dragMode = "resize-col";
+        this.dragResizeCol = col;
+        this.dragResizeStartX = evt.clientX;
+        this.dragResizeInitialWidth = this.getColWidth(col);
+      }
+      return;
+    }
+
+    // Column header click
+    const colHdr = target.closest(".os-col-header");
+    if (colHdr?.instanceOf(HTMLElement)) {
+      const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
+      if (col >= 0) {
+        this.commitEdit();
+        this.store.selectColumn(col, evt.shiftKey);
+        this.viewportEl.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    // Row header click
+    const rowHdr = target.closest(".os-row-header");
+    if (rowHdr?.instanceOf(HTMLElement)) {
+      const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
+      if (row >= 0) {
+        this.commitEdit();
+        this.store.selectRow(row, evt.shiftKey);
+        this.viewportEl.focus({ preventScroll: true });
+      }
+      return;
+    }
+
+    // Cell click/tap
+    const cellEl = target.closest(".os-cell");
+    if (!cellEl?.instanceOf(HTMLElement)) return;
+    const coord = this.readCellDataset(cellEl);
+    if (!coord) return;
+
+    // Formula click-to-reference while editing a formula!
+    if (this.isEditing && this.editorEl.value.trim().startsWith("=")) {
+      evt.preventDefault();
+      const ref = coordToAddress(coord.row, coord.col);
+      this.insertTextIntoEditor(ref);
+      this.callbacks.onFormulaReferencePick?.(ref);
+      return;
+    }
+
+    if (this.isEditing) {
+      this.commitEdit();
+    }
+
+    if (evt.shiftKey) {
+      this.store.extendSelectionTo(coord);
+    } else {
+      this.store.setSelection(coord);
+    }
+
+    // Touch browse-first: single tap selects without keyboard; double tap edits; long-press opens menu
+    if (evt.pointerType === "touch" || Platform.isMobile) {
+      const now = Date.now();
+      const key = `${coord.row},${coord.col}`;
+      if (key === this.lastTapKey && now - this.lastTapTime < 350) {
+        this.lastTapTime = 0;
+        this.clearLongPress();
+        this.startEdit(coord);
+        return;
+      }
+      this.lastTapKey = key;
+      this.lastTapTime = now;
+
+      this.clearLongPress();
+      const syntheticMouse = evt;
+      this.longPressTimer = window.setTimeout(() => {
+        this.longPressTimer = null;
+        this.callbacks.onOpenCellMenu?.(syntheticMouse, coord);
+      }, 520);
+      return;
+    }
+
+    this.dragMode = "select";
+    this.viewportEl.focus({ preventScroll: true });
+  }
+
+  private handlePointerMove(evt: PointerEvent): void {
+    if (this.longPressTimer !== null) {
+      this.clearLongPress();
+    }
+
+    if (this.dragMode === "none") return;
+
+    if (this.dragMode === "resize-col") {
+      const delta = evt.clientX - this.dragResizeStartX;
+      const nextWidth = Math.max(48, Math.min(800, this.dragResizeInitialWidth + delta));
+      this.store.setColumnWidth(this.dragResizeCol, nextWidth);
+      return;
+    }
+
+    const coord = this.coordFromClientPoint(evt.clientX, evt.clientY);
+    if (!coord) return;
+
+    if (this.dragMode === "select") {
+      this.store.extendSelectionTo(coord);
+    } else if (this.dragMode === "fill" && this.dragFillSource) {
+      const src = this.dragFillSource;
+      // Snap fill either vertically or horizontally based on dominant displacement
+      const dRow =
+        coord.row > src.end.row
+          ? coord.row - src.end.row
+          : coord.row < src.start.row
+            ? src.start.row - coord.row
+            : 0;
+      const dCol =
+        coord.col > src.end.col
+          ? coord.col - src.end.col
+          : coord.col < src.start.col
+            ? src.start.col - coord.col
+            : 0;
+
+      if (dRow >= dCol) {
+        this.dragFillTarget = {
+          start: { row: Math.min(src.start.row, coord.row), col: src.start.col },
+          end: { row: Math.max(src.end.row, coord.row), col: src.end.col },
+        };
+      } else {
+        this.dragFillTarget = {
+          start: { row: src.start.row, col: Math.min(src.start.col, coord.col) },
+          end: { row: src.end.row, col: Math.max(src.end.col, coord.col) },
+        };
+      }
+      this.updateFillPreview();
+    }
+  }
+
+  private handlePointerUp(): void {
+    this.clearLongPress();
+    if (this.dragMode === "fill" && this.dragFillSource && this.dragFillTarget) {
+      this.fillPreviewEl.addClass("os-hidden");
+      this.store.fillRange(this.dragFillSource, this.dragFillTarget);
+    }
+    this.dragMode = "none";
+    this.dragResizeCol = -1;
+    this.dragFillSource = null;
+    this.dragFillTarget = null;
+  }
+
+  private handleGridKeyDown(evt: KeyboardEvent): void {
+    const mod = evt.ctrlKey || evt.metaKey;
+
+    if (mod && evt.key.toLowerCase() === "z") {
+      evt.preventDefault();
+      if (evt.shiftKey) this.store.redo();
+      else this.store.undo();
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "y") {
+      evt.preventDefault();
+      this.store.redo();
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "c") {
+      evt.preventDefault();
+      void this.copySelectionToClipboard(false);
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "x") {
+      evt.preventDefault();
+      void this.copySelectionToClipboard(true);
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "v") {
+      evt.preventDefault();
+      void this.pasteFromClipboard();
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "a") {
+      evt.preventDefault();
+      this.store.selectAll();
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "f") {
+      evt.preventDefault();
+      this.callbacks.onRequestFind?.();
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "b") {
+      evt.preventDefault();
+      this.toggleStyleFlag("bold");
+      return;
+    }
+    if (mod && evt.key.toLowerCase() === "i") {
+      evt.preventDefault();
+      this.toggleStyleFlag("italic");
+      return;
+    }
+
+    const sheet = this.store.getActiveSheet();
+
+    switch (evt.key) {
+      case "ArrowUp":
+        evt.preventDefault();
+        if (mod) this.jumpEdge(-1, 0, evt.shiftKey);
+        else this.moveActiveCell(-1, 0, evt.shiftKey);
+        return;
+      case "ArrowDown":
+        evt.preventDefault();
+        if (mod) this.jumpEdge(1, 0, evt.shiftKey);
+        else this.moveActiveCell(1, 0, evt.shiftKey);
+        return;
+      case "ArrowLeft":
+        evt.preventDefault();
+        if (mod) this.jumpEdge(0, -1, evt.shiftKey);
+        else this.moveActiveCell(0, -1, evt.shiftKey);
+        return;
+      case "ArrowRight":
+        evt.preventDefault();
+        if (mod) this.jumpEdge(0, 1, evt.shiftKey);
+        else this.moveActiveCell(0, 1, evt.shiftKey);
+        return;
+      case "Tab":
+        evt.preventDefault();
+        this.moveActiveCell(0, evt.shiftKey ? -1 : 1, false);
+        return;
+      case "Enter":
+        evt.preventDefault();
+        this.startEdit();
+        return;
+      case "F2":
+        evt.preventDefault();
+        this.startEdit();
+        return;
+      case "Home":
+        evt.preventDefault();
+        if (mod) {
+          this.store.setSelection({ row: 0, col: 0 });
+          this.scrollCellIntoView({ row: 0, col: 0 });
+        } else {
+          const cur = this.store.getActiveCell();
+          this.store.setSelection({ row: cur.row, col: 0 });
+          this.scrollCellIntoView({ row: cur.row, col: 0 });
+        }
+        return;
+      case "End": {
+        evt.preventDefault();
+        const used = getSheetUsedBounds(sheet);
+        if (mod) {
+          const target = {
+            row: Math.max(0, used.maxRow),
+            col: Math.max(0, used.maxCol),
+          };
+          this.store.setSelection(target);
+          this.scrollCellIntoView(target);
+        } else {
+          const cur = this.store.getActiveCell();
+          const target = { row: cur.row, col: Math.max(0, used.maxCol) };
+          this.store.setSelection(target);
+          this.scrollCellIntoView(target);
+        }
+        return;
+      }
+      case "PageDown":
+        evt.preventDefault();
+        this.moveActiveCell(15, 0, evt.shiftKey);
+        return;
+      case "PageUp":
+        evt.preventDefault();
+        this.moveActiveCell(-15, 0, evt.shiftKey);
+        return;
+      case "Delete":
+      case "Backspace":
+        evt.preventDefault();
+        this.store.clearRange();
+        return;
+      default:
+        // Printable character starts type-to-edit immediately
+        if (!mod && !evt.altKey && evt.key.length === 1) {
+          evt.preventDefault();
+          this.startEdit(this.store.getActiveCell(), evt.key);
+        }
+    }
+  }
+
+  private toggleStyleFlag(flag: "bold" | "italic"): void {
+    const active = this.store.getActiveCell();
+    const cur = this.store.getCellData(active.row, active.col)?.s?.[flag] ?? false;
+    this.store.updateRangeStyle((s) => ({ ...(s ?? {}), [flag]: !cur }));
+  }
+
+  private moveActiveCell(dr: number, dc: number, extend: boolean): void {
+    const sheet = this.store.getActiveSheet();
+    if (extend) {
+      const raw = this.store.getRawSelection();
+      const target = {
+        row: clamp(raw.end.row + dr, 0, sheet.rowCount - 1),
+        col: clamp(raw.end.col + dc, 0, sheet.colCount - 1),
+      };
+      this.store.extendSelectionTo(target);
+      this.scrollCellIntoView(target);
+    } else {
+      const cur = this.store.getActiveCell();
+      const target = {
+        row: clamp(cur.row + dr, 0, sheet.rowCount - 1),
+        col: clamp(cur.col + dc, 0, sheet.colCount - 1),
+      };
+      this.store.setSelection(target);
+      this.scrollCellIntoView(target);
+    }
+  }
+
+  private jumpEdge(dr: number, dc: number, extend: boolean): void {
+    const sheet = this.store.getActiveSheet();
+    const start = extend
+      ? this.store.getRawSelection().end
+      : this.store.getActiveCell();
+
+    const isFilled = (r: number, c: number): boolean => {
+      const cell = this.store.getCellData(r, c, sheet);
+      return cell !== undefined && (cell.v !== undefined || cell.f !== undefined);
+    };
+
+    let r = start.row;
+    let c = start.col;
+    const startFilled = isFilled(r, c);
+    const nextR = r + dr;
+    const nextC = c + dc;
+
+    if (
+      nextR < 0 ||
+      nextR >= sheet.rowCount ||
+      nextC < 0 ||
+      nextC >= sheet.colCount
+    ) {
+      return;
+    }
+
+    if (startFilled && isFilled(nextR, nextC)) {
+      while (
+        r + dr >= 0 &&
+        r + dr < sheet.rowCount &&
+        c + dc >= 0 &&
+        c + dc < sheet.colCount &&
+        isFilled(r + dr, c + dc)
+      ) {
+        r += dr;
+        c += dc;
+      }
+    } else {
+      r += dr;
+      c += dc;
+      while (
+        r >= 0 &&
+        r < sheet.rowCount &&
+        c >= 0 &&
+        c < sheet.colCount &&
+        !isFilled(r, c)
+      ) {
+        if (
+          r + dr < 0 ||
+          r + dr >= sheet.rowCount ||
+          c + dc < 0 ||
+          c + dc >= sheet.colCount
+        ) {
+          break;
+        }
+        r += dr;
+        c += dc;
+      }
+    }
+
+    const target = { row: r, col: c };
+    if (extend) this.store.extendSelectionTo(target);
+    else this.store.setSelection(target);
+    this.scrollCellIntoView(target);
+  }
+
+  private rebuildMetrics(): void {
+    const sheet = this.store.getActiveSheet();
+    const baseRowH = this.callbacks.getRowBaseHeight();
+
+    this.colOffsets = new Float64Array(sheet.colCount + 1);
+    let x = 0;
+    for (let c = 0; c < sheet.colCount; c++) {
+      this.colOffsets[c] = x;
+      x += getColumnMeta(sheet, c)?.width ?? DEFAULT_COL_WIDTH;
+    }
+    this.colOffsets[sheet.colCount] = x;
+    this.totalWidth = x;
+
+    this.rowOffsets = new Float64Array(sheet.rowCount + 1);
+    let y = 0;
+    for (let r = 0; r < sheet.rowCount; r++) {
+      this.rowOffsets[r] = y;
+      y += getRowMeta(sheet, r)?.height ?? baseRowH;
+    }
+    this.rowOffsets[sheet.rowCount] = y;
+    this.totalHeight = y;
+
+    this.sizerEl.setCssProps({
+      "--os-total-w": `${this.totalWidth + ROW_HEADER_WIDTH}px`,
+      "--os-total-h": `${this.totalHeight + COL_HEADER_HEIGHT}px`,
+    });
+  }
+
+  private getColLeft(col: number): number {
+    return this.colOffsets[col] ?? 0;
+  }
+
+  private getColWidth(col: number): number {
+    return (this.colOffsets[col + 1] ?? 0) - (this.colOffsets[col] ?? 0);
+  }
+
+  private getRowTop(row: number): number {
+    return this.rowOffsets[row] ?? 0;
+  }
+
+  private getRowHeight(row: number): number {
+    return (this.rowOffsets[row + 1] ?? 0) - (this.rowOffsets[row] ?? 0);
+  }
+
+  private scheduleRender(): void {
+    if (this.rafPending) return;
+    this.rafPending = true;
+    this.viewportEl.win.requestAnimationFrame(() => {
+      this.rafPending = false;
+      this.renderVisible(false);
+    });
+  }
+
+  private clearRenderedCaches(): void {
+    this.cellsLayerEl.empty();
+    this.colHeadersEl.empty();
+    this.rowHeadersEl.empty();
+    this.renderedCells.clear();
+    this.renderedColHeaders.clear();
+    this.renderedRowHeaders.clear();
+  }
+
+  private renderVisible(forceContent: boolean): void {
+    const sheet = this.store.getActiveSheet();
+    const scrollTop = this.viewportEl.scrollTop;
+    const scrollLeft = this.viewportEl.scrollLeft;
+    const viewW = Math.max(320, this.viewportEl.clientWidth - ROW_HEADER_WIDTH);
+    const viewH = Math.max(200, this.viewportEl.clientHeight - COL_HEADER_HEIGHT);
+
+    const frozenRows = Math.min(sheet.frozenRows ?? 0, sheet.rowCount);
+    const frozenCols = Math.min(sheet.frozenCols ?? 0, sheet.colCount);
+
+    const startRow = Math.max(
+      frozenRows,
+      lowerBound(this.rowOffsets, scrollTop) - OVERSCAN_ROWS,
+    );
+    const endRow = Math.min(
+      sheet.rowCount - 1,
+      lowerBound(this.rowOffsets, scrollTop + viewH) + OVERSCAN_ROWS,
+    );
+
+    const startCol = Math.max(
+      frozenCols,
+      lowerBound(this.colOffsets, scrollLeft) - OVERSCAN_COLS,
+    );
+    const endCol = Math.min(
+      sheet.colCount - 1,
+      lowerBound(this.colOffsets, scrollLeft + viewW) + OVERSCAN_COLS,
+    );
+
+    const visibleRows: number[] = [];
+    for (let r = 0; r < frozenRows; r++) visibleRows.push(r);
+    for (let r = startRow; r <= endRow; r++) visibleRows.push(r);
+
+    const visibleCols: number[] = [];
+    for (let c = 0; c < frozenCols; c++) visibleCols.push(c);
+    for (let c = startCol; c <= endCol; c++) visibleCols.push(c);
+
+    // Position sticky header bands and corner relative to scroll
+    this.cornerEl.setCssProps({
+      "--os-x": `${scrollLeft}px`,
+      "--os-y": `${scrollTop}px`,
+    });
+    this.colHeadersEl.setCssProps({
+      "--os-y": `${scrollTop}px`,
+    });
+    this.rowHeadersEl.setCssProps({
+      "--os-x": `${scrollLeft}px`,
+    });
+
+    this.renderColHeaders(visibleCols, frozenCols, scrollLeft);
+    this.renderRowHeaders(visibleRows, frozenRows, scrollTop);
+    this.renderCells(
+      sheet,
+      visibleRows,
+      visibleCols,
+      frozenRows,
+      frozenCols,
+      scrollTop,
+      scrollLeft,
+      forceContent,
+    );
+
+    this.updateHeaderHighlights();
+    this.updateSelectionOverlay();
+    if (this.isEditing) {
+      this.positionEditor(this.editCoord);
+    }
+  }
+
+  private renderColHeaders(
+    visibleCols: number[],
+    frozenCols: number,
+    scrollLeft: number,
+  ): void {
+    const keep = new Set(visibleCols);
+    for (const [col, el] of this.renderedColHeaders) {
+      if (!keep.has(col)) {
+        el.remove();
+        this.renderedColHeaders.delete(col);
+      }
+    }
+
+    for (const col of visibleCols) {
+      let el = this.renderedColHeaders.get(col);
+      if (!el) {
+        el = this.colHeadersEl.createDiv({
+          cls: "os-col-header",
+          attr: {
+            role: "columnheader",
+            "data-col": String(col),
+          },
+        });
+        el.createSpan({ cls: "os-header-label", text: colIndexToLabel(col) });
+        el.createDiv({
+          cls: "os-col-resize",
+          attr: { "data-col": String(col), "aria-hidden": "true" },
+        });
+        this.renderedColHeaders.set(col, el);
+      }
+      const isFrozen = col < frozenCols;
+      const x = ROW_HEADER_WIDTH + this.getColLeft(col) + (isFrozen ? scrollLeft : 0);
+      el.toggleClass("os-is-frozen-col", isFrozen);
+      el.setCssProps({
+        "--os-x": `${x}px`,
+        "--os-w": `${this.getColWidth(col)}px`,
+      });
+    }
+  }
+
+  private renderRowHeaders(
+    visibleRows: number[],
+    frozenRows: number,
+    scrollTop: number,
+  ): void {
+    const keep = new Set(visibleRows);
+    for (const [row, el] of this.renderedRowHeaders) {
+      if (!keep.has(row)) {
+        el.remove();
+        this.renderedRowHeaders.delete(row);
+      }
+    }
+
+    for (const row of visibleRows) {
+      let el = this.renderedRowHeaders.get(row);
+      if (!el) {
+        el = this.rowHeadersEl.createDiv({
+          cls: "os-row-header",
+          text: String(row + 1),
+          attr: {
+            role: "rowheader",
+            "data-row": String(row),
+          },
+        });
+        this.renderedRowHeaders.set(row, el);
+      }
+      const isFrozen = row < frozenRows;
+      const y = COL_HEADER_HEIGHT + this.getRowTop(row) + (isFrozen ? scrollTop : 0);
+      el.toggleClass("os-is-frozen-row", isFrozen);
+      el.setCssProps({
+        "--os-y": `${y}px`,
+        "--os-h": `${this.getRowHeight(row)}px`,
+      });
+    }
+  }
+
+  private renderCells(
+    sheet: SheetData,
+    visibleRows: number[],
+    visibleCols: number[],
+    frozenRows: number,
+    frozenCols: number,
+    scrollTop: number,
+    scrollLeft: number,
+    forceContent: boolean,
+  ): void {
+    const keep = new Set<string>();
+    for (const r of visibleRows) {
+      for (const c of visibleCols) {
+        keep.add(`${r},${c}`);
+      }
+    }
+
+    for (const [key, el] of this.renderedCells) {
+      if (!keep.has(key)) {
+        el.remove();
+        this.renderedCells.delete(key);
+      }
+    }
+
+    const fmtOpts = this.callbacks.getFormatOptions();
+    const sourcePath = this.callbacks.getSourcePath();
+
+    for (const r of visibleRows) {
+      const isFrozenRow = r < frozenRows;
+      const isFrozenRowEdge = frozenRows > 0 && r === frozenRows - 1;
+      const y = COL_HEADER_HEIGHT + this.getRowTop(r) + (isFrozenRow ? scrollTop : 0);
+      const h = this.getRowHeight(r);
+
+      for (const c of visibleCols) {
+        const key = `${r},${c}`;
+        const isFrozenCol = c < frozenCols;
+        const isFrozenColEdge = frozenCols > 0 && c === frozenCols - 1;
+        const x = ROW_HEADER_WIDTH + this.getColLeft(c) + (isFrozenCol ? scrollLeft : 0);
+        const w = this.getColWidth(c);
+
+        let el = this.renderedCells.get(key);
+        const isNew = !el;
+        if (!el) {
+          el = this.cellsLayerEl.createDiv({
+            cls: "os-cell",
+            attr: {
+              role: "gridcell",
+              "data-row": String(r),
+              "data-col": String(c),
+            },
+          });
+          this.renderedCells.set(key, el);
+        }
+
+        el.toggleClass("os-is-frozen-row", isFrozenRow);
+        el.toggleClass("os-is-frozen-col", isFrozenCol);
+        el.toggleClass("os-frozen-row-edge", isFrozenRowEdge);
+        el.toggleClass("os-frozen-col-edge", isFrozenColEdge);
+        el.toggleClass("os-row-odd", r % 2 === 1);
+
+        el.setCssProps({
+          "--os-x": `${x}px`,
+          "--os-y": `${y}px`,
+          "--os-w": `${w}px`,
+          "--os-h": `${h}px`,
+        });
+
+        if (isNew || forceContent) {
+          this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath);
+        }
+      }
+    }
+  }
+
+  private refreshRenderedCells(): void {
+    const sheet = this.store.getActiveSheet();
+    const fmtOpts = this.callbacks.getFormatOptions();
+    const sourcePath = this.callbacks.getSourcePath();
+
+    for (const [key, el] of this.renderedCells) {
+      const comma = key.indexOf(",");
+      const r = Number.parseInt(key.slice(0, comma), 10);
+      const c = Number.parseInt(key.slice(comma + 1), 10);
+      this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath);
+    }
+  }
+
+  private paintCellContent(
+    el: HTMLElement,
+    sheet: SheetData,
+    r: number,
+    c: number,
+    fmtOpts: FormatOptions,
+    sourcePath: string,
+  ): void {
+    const cell = this.store.getCellData(r, c, sheet);
+    const colMeta = getColumnMeta(sheet, c);
+    const val = this.store.getEvaluatedValue(r, c, sheet);
+    const fmt = resolveEffectiveFormat(cell?.s, colMeta);
+    const align = resolveEffectiveAlign(val, cell?.s, colMeta);
+    const display = formatCellValue(val, fmt, fmtOpts);
+
+    // Clear semantic color & style modifier classes cleanly
+    el.className = "os-cell";
+    const frozenRows = sheet.frozenRows ?? 0;
+    const frozenCols = sheet.frozenCols ?? 0;
+    if (r < frozenRows) el.addClass("os-is-frozen-row");
+    if (c < frozenCols) el.addClass("os-is-frozen-col");
+    if (frozenRows > 0 && r === frozenRows - 1) el.addClass("os-frozen-row-edge");
+    if (frozenCols > 0 && c === frozenCols - 1) el.addClass("os-frozen-col-edge");
+    if (r % 2 === 1) el.addClass("os-row-odd");
+
+    el.addClass(`os-align-${align}`);
+    if (typeof val === "number") el.addClass("os-numeric");
+    if (isCellError(val)) {
+      el.addClass("os-cell-error");
+      el.setAttribute("title", val.message ?? val.code);
+    } else {
+      el.removeAttribute("title");
+    }
+
+    const s = cell?.s;
+    if (s?.bold) el.addClass("os-bold");
+    if (s?.italic) el.addClass("os-italic");
+    if (s?.strike) el.addClass("os-strike");
+    if (s?.code) el.addClass("os-code");
+    if (s?.wrap) el.addClass("os-wrap");
+    if (s?.bg) el.addClass(`os-bg-${s.bg}`);
+    if (s?.fg) el.addClass(`os-fg-${s.fg}`);
+
+    renderCellDisplayContent(el, display, this.app, sourcePath);
+  }
+
+  private updateHeaderHighlights(): void {
+    const sel = this.store.getSelection();
+    for (const [col, el] of this.renderedColHeaders) {
+      el.toggleClass("os-header-active", col >= sel.start.col && col <= sel.end.col);
+    }
+    for (const [row, el] of this.renderedRowHeaders) {
+      el.toggleClass("os-header-active", row >= sel.start.row && row <= sel.end.row);
+    }
+  }
+
+  private updateSelectionOverlay(): void {
+    const active = this.store.getActiveCell();
+    const sel = this.store.getSelection();
+
+    const ax = ROW_HEADER_WIDTH + this.getColLeft(active.col);
+    const ay = COL_HEADER_HEIGHT + this.getRowTop(active.row);
+    const aw = this.getColWidth(active.col);
+    const ah = this.getRowHeight(active.row);
+
+    this.activeBoxEl.setCssProps({
+      "--os-x": `${ax}px`,
+      "--os-y": `${ay}px`,
+      "--os-w": `${aw}px`,
+      "--os-h": `${ah}px`,
+    });
+
+    const isMulti =
+      sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+    this.selectionEl.toggleClass("os-hidden", !isMulti);
+    if (isMulti) {
+      const sx = ROW_HEADER_WIDTH + this.getColLeft(sel.start.col);
+      const sy = COL_HEADER_HEIGHT + this.getRowTop(sel.start.row);
+      const sw =
+        this.getColLeft(sel.end.col) +
+        this.getColWidth(sel.end.col) -
+        this.getColLeft(sel.start.col);
+      const sh =
+        this.getRowTop(sel.end.row) +
+        this.getRowHeight(sel.end.row) -
+        this.getRowTop(sel.start.row);
+
+      this.selectionEl.setCssProps({
+        "--os-x": `${sx}px`,
+        "--os-y": `${sy}px`,
+        "--os-w": `${sw}px`,
+        "--os-h": `${sh}px`,
+      });
+    }
+  }
+
+  private updateFillPreview(): void {
+    if (!this.dragFillTarget) {
+      this.fillPreviewEl.addClass("os-hidden");
+      return;
+    }
+    const tgt = normalizeRange(this.dragFillTarget);
+    const x = ROW_HEADER_WIDTH + this.getColLeft(tgt.start.col);
+    const y = COL_HEADER_HEIGHT + this.getRowTop(tgt.start.row);
+    const w =
+      this.getColLeft(tgt.end.col) +
+      this.getColWidth(tgt.end.col) -
+      this.getColLeft(tgt.start.col);
+    const h =
+      this.getRowTop(tgt.end.row) +
+      this.getRowHeight(tgt.end.row) -
+      this.getRowTop(tgt.start.row);
+
+    this.fillPreviewEl.removeClass("os-hidden");
+    this.fillPreviewEl.setCssProps({
+      "--os-x": `${x}px`,
+      "--os-y": `${y}px`,
+      "--os-w": `${w}px`,
+      "--os-h": `${h}px`,
+    });
+  }
+
+  private positionEditor(coord: CellCoord): void {
+    const x = ROW_HEADER_WIDTH + this.getColLeft(coord.col);
+    const y = COL_HEADER_HEIGHT + this.getRowTop(coord.row);
+    const w = Math.max(this.getColWidth(coord.col), 100);
+    const h = this.getRowHeight(coord.row);
+
+    this.editorEl.setCssProps({
+      "--os-x": `${x}px`,
+      "--os-y": `${y}px`,
+      "--os-w": `${w}px`,
+      "--os-h": `${h}px`,
+    });
+  }
+
+  private coordFromClientPoint(clientX: number, clientY: number): CellCoord | null {
+    const rect = this.viewportEl.getBoundingClientRect();
+    const sheet = this.store.getActiveSheet();
+    const contentX = clientX - rect.left + this.viewportEl.scrollLeft - ROW_HEADER_WIDTH;
+    const contentY = clientY - rect.top + this.viewportEl.scrollTop - COL_HEADER_HEIGHT;
+
+    const col = clamp(
+      lowerBound(this.colOffsets, Math.max(0, contentX)),
+      0,
+      sheet.colCount - 1,
+    );
+    const row = clamp(
+      lowerBound(this.rowOffsets, Math.max(0, contentY)),
+      0,
+      sheet.rowCount - 1,
+    );
+    return { row, col };
+  }
+
+  private readCellDataset(el: HTMLElement): CellCoord | null {
+    const row = Number.parseInt(el.dataset.row ?? "-1", 10);
+    const col = Number.parseInt(el.dataset.col ?? "-1", 10);
+    if (row < 0 || col < 0) return null;
+    return { row, col };
+  }
+
+  private notifyEditState(): void {
+    this.callbacks.onEditStateChange?.({
+      active: this.isEditing,
+      coord: { ...this.editCoord },
+      value: this.editorEl.value,
+    });
+  }
+
+  private clearLongPress(): void {
+    if (this.longPressTimer !== null) {
+      window.clearTimeout(this.longPressTimer);
+      this.longPressTimer = null;
+    }
+  }
+}
+
+/**
+ * Binary search returning the largest index i where offsets[i] <= target.
+ */
+function lowerBound(offsets: Float64Array, target: number): number {
+  let lo = 0;
+  let hi = Math.max(0, offsets.length - 2);
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >>> 1;
+    if ((offsets[mid] ?? 0) <= target) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo;
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function getEventHtmlElement(evt: UIEvent): HTMLElement | null {
+  const node = evt.targetNode;
+  if (!node) return null;
+  if (node.instanceOf(HTMLElement)) return node;
+  return node.parentElement;
+}
+
+function asHtmlElement(target: EventTarget | null): HTMLElement | null {
+  if (!target || typeof target !== "object") return null;
+  if ("instanceOf" in target) {
+    const node = target as Node;
+    if (node.instanceOf(HTMLElement)) return node;
+  }
+  return null;
+}
+
+export { DEFAULT_ROW_HEIGHT };

@@ -1,4 +1,6 @@
-/* Sheets for Obsidian — theme-native styles scoped under .os-* */
+/* Sheets for Obsidian — theme-native styles scoped under .os-*
+ * Uses only Obsidian CSS variables so Light mode, Dark mode, and community themes adapt automatically.
+ */
 
 .os-view-content {
   padding: 0;
@@ -6,16 +8,411 @@
 }
 
 .os-sheet-root {
+  --os-border: var(--table-border-color, var(--background-modifier-border));
+  --os-border-strong: var(--background-modifier-border-hover);
+  --os-header-bg: var(--table-header-background, var(--background-secondary));
+  --os-header-hover: var(--table-header-background-hover, var(--background-modifier-hover));
+  --os-cell-bg: var(--table-background, var(--background-primary));
+  --os-stripe-bg: var(--table-column-alt-background, var(--background-primary-alt));
+  --os-accent: var(--interactive-accent);
+  --os-accent-tint: rgba(var(--interactive-accent-rgb), 0.12);
+  --os-header-accent: rgba(var(--interactive-accent-rgb), 0.16);
+  --os-target-size: 26px;
+
   display: flex;
   flex-direction: column;
   inline-size: 100%;
   block-size: 100%;
-  background-color: var(--background-primary);
+  background-color: var(--os-cell-bg);
   color: var(--text-normal);
   font-family: var(--font-interface);
   container: os-sheet / inline-size;
 }
 
+@media (pointer: coarse) {
+  .os-sheet-root {
+    --os-target-size: 44px;
+  }
+}
+
+.os-hidden {
+  display: none;
+}
+
+/* Grid host & viewport */
+.os-grid-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.os-grid-viewport {
+  position: relative;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  outline: none;
+  background-color: var(--os-cell-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.os-grid-viewport:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--os-accent);
+}
+
+.os-grid-sizer {
+  position: relative;
+  inline-size: var(--os-total-w, 100%);
+  block-size: var(--os-total-h, 100%);
+}
+
+/* Sticky corner, column headers, and row numbers */
+.os-corner {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 44px;
+  block-size: 28px;
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  background-color: var(--os-header-bg);
+  border-inline-end: 1px solid var(--os-border);
+  border-block-end: 1px solid var(--os-border);
+  z-index: 30;
+  cursor: pointer;
+}
+
+.os-corner:hover {
+  background-color: var(--os-header-hover);
+}
+
+.os-col-headers {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  block-size: 28px;
+  transform: translate3d(0, var(--os-y, 0px), 0);
+  z-index: 20;
+}
+
+.os-col-header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 120px);
+  block-size: 28px;
+  transform: translate3d(var(--os-x, 0px), 0, 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  color: var(--text-muted);
+  background-color: var(--os-header-bg);
+  border-inline-end: 1px solid var(--os-border);
+  border-block-end: 1px solid var(--os-border);
+  cursor: pointer;
+}
+
+.os-col-header.os-is-frozen-col {
+  z-index: 25;
+}
+
+.os-col-header:hover {
+  background-color: var(--os-header-hover);
+  color: var(--text-normal);
+}
+
+.os-col-header.os-header-active {
+  background-color: var(--os-header-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+.os-col-resize {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: -3px;
+  inline-size: 7px;
+  cursor: col-resize;
+  z-index: 2;
+}
+
+.os-col-resize:hover {
+  background-color: var(--os-accent);
+  opacity: 0.5;
+}
+
+.os-row-headers {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 44px;
+  transform: translate3d(var(--os-x, 0px), 0, 0);
+  z-index: 20;
+}
+
+.os-row-header {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: 44px;
+  block-size: var(--os-h, 32px);
+  transform: translate3d(0, var(--os-y, 0px), 0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+  background-color: var(--os-header-bg);
+  border-inline-end: 1px solid var(--os-border);
+  border-block-end: 1px solid var(--os-border);
+  cursor: pointer;
+}
+
+.os-row-header.os-is-frozen-row {
+  z-index: 25;
+}
+
+.os-row-header:hover {
+  background-color: var(--os-header-hover);
+  color: var(--text-normal);
+}
+
+.os-row-header.os-header-active {
+  background-color: var(--os-header-accent);
+  color: var(--text-normal);
+  font-weight: var(--font-semibold);
+}
+
+/* Data cells */
+.os-cells-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.os-cell {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 120px);
+  block-size: var(--os-h, 32px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--size-4-2);
+  font-family: var(--font-text);
+  font-size: var(--table-text-size, var(--font-ui-medium));
+  line-height: var(--table-line-height, 1.35);
+  color: var(--table-text-color, var(--text-normal));
+  background-color: var(--os-cell-bg);
+  border-inline-end: var(--table-border-width, 1px) solid var(--os-border);
+  border-block-end: var(--table-border-width, 1px) solid var(--os-border);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: cell;
+}
+
+.os-compact .os-cell {
+  font-size: var(--font-ui-small);
+  padding-inline: var(--size-2-3);
+}
+
+.os-no-gridlines .os-cell {
+  border-inline-end-color: transparent;
+  border-block-end-color: transparent;
+}
+
+.os-striped .os-cell.os-row-odd {
+  background-color: var(--os-stripe-bg);
+}
+
+.os-cell.os-is-frozen-row {
+  z-index: 8;
+  background-color: var(--os-header-bg);
+}
+
+.os-cell.os-is-frozen-col {
+  z-index: 7;
+}
+
+.os-cell.os-is-frozen-row.os-is-frozen-col {
+  z-index: 9;
+}
+
+.os-cell.os-frozen-row-edge {
+  border-block-end: 2px solid var(--os-border-strong);
+}
+
+.os-cell.os-frozen-col-edge {
+  border-inline-end: 2px solid var(--os-border-strong);
+}
+
+.os-cell.os-align-left {
+  justify-content: flex-start;
+  text-align: start;
+}
+
+.os-cell.os-align-center {
+  justify-content: center;
+  text-align: center;
+}
+
+.os-cell.os-align-right {
+  justify-content: flex-end;
+  text-align: end;
+}
+
+.os-cell.os-numeric {
+  font-variant-numeric: tabular-nums;
+}
+
+.os-cell.os-bold {
+  font-weight: var(--font-semibold);
+}
+
+.os-cell.os-italic {
+  font-style: italic;
+}
+
+.os-cell.os-strike {
+  text-decoration: line-through;
+}
+
+.os-cell.os-code {
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+}
+
+.os-cell.os-wrap {
+  white-space: normal;
+  overflow-wrap: break-word;
+  align-items: flex-start;
+  padding-block: var(--size-2-1);
+}
+
+.os-cell.os-cell-error {
+  color: var(--text-error);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-smaller);
+}
+
+.os-cell-link {
+  color: var(--link-color);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.os-cell-link:hover {
+  color: var(--link-color-hover);
+  text-decoration: underline;
+}
+
+/* Theme-adaptive semantic colors (using Obsidian palette tokens) */
+.os-cell.os-bg-red { background-color: rgba(var(--color-red-rgb), 0.16); }
+.os-cell.os-bg-orange { background-color: rgba(var(--color-orange-rgb), 0.16); }
+.os-cell.os-bg-yellow { background-color: rgba(var(--color-yellow-rgb), 0.18); }
+.os-cell.os-bg-green { background-color: rgba(var(--color-green-rgb), 0.16); }
+.os-cell.os-bg-cyan { background-color: rgba(var(--color-cyan-rgb), 0.16); }
+.os-cell.os-bg-blue { background-color: rgba(var(--color-blue-rgb), 0.16); }
+.os-cell.os-bg-purple { background-color: rgba(var(--color-purple-rgb), 0.16); }
+.os-cell.os-bg-pink { background-color: rgba(var(--color-pink-rgb), 0.16); }
+.os-cell.os-bg-muted { background-color: var(--background-secondary-alt); }
+
+.os-cell.os-fg-red { color: var(--color-red); }
+.os-cell.os-fg-orange { color: var(--color-orange); }
+.os-cell.os-fg-yellow { color: var(--color-yellow); }
+.os-cell.os-fg-green { color: var(--color-green); }
+.os-cell.os-fg-cyan { color: var(--color-cyan); }
+.os-cell.os-fg-blue { color: var(--color-blue); }
+.os-cell.os-fg-purple { color: var(--color-purple); }
+.os-cell.os-fg-pink { color: var(--color-pink); }
+.os-cell.os-fg-muted { color: var(--text-muted); }
+
+/* Selection overlay & active cell ring */
+.os-selection-box {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 0px);
+  block-size: var(--os-h, 0px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  background-color: var(--os-accent-tint);
+  border: 1px solid var(--os-accent);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.os-fill-preview {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 0px);
+  block-size: var(--os-h, 0px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  border: 1px dashed var(--os-accent);
+  background-color: var(--os-accent-tint);
+  pointer-events: none;
+  z-index: 13;
+}
+
+.os-active-box {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 120px);
+  block-size: var(--os-h, 32px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  border: 2px solid var(--os-accent);
+  pointer-events: none;
+  z-index: 14;
+}
+
+.os-fill-handle {
+  position: absolute;
+  inset-inline-end: -5px;
+  inset-block-end: -5px;
+  inline-size: 8px;
+  block-size: 8px;
+  background-color: var(--os-accent);
+  border: 1px solid var(--background-primary);
+  border-radius: var(--radius-s);
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+@media (pointer: coarse) {
+  .os-fill-handle {
+    display: none;
+  }
+}
+
+/* Inline cell editor */
+.os-cell-editor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  min-inline-size: var(--os-w, 120px);
+  block-size: var(--os-h, 32px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  padding-inline: var(--size-4-2);
+  border: 2px solid var(--os-accent);
+  border-radius: 0;
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-text);
+  font-size: var(--table-text-size, var(--font-ui-medium));
+  outline: none;
+  box-shadow: var(--shadow-s);
+  z-index: 18;
+}
+
+/* Error & recovery cards */
 .os-status-card,
 .os-error-card {
   display: flex;
