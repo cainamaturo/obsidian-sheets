@@ -112,8 +112,21 @@ async function renderSheetEmbedInto(
   const rawEndRow = target.range ? target.range.end.row : used.maxRow;
   const rawEndCol = target.range ? target.range.end.col : used.maxCol;
 
+  const openSheet = (evt: MouseEvent): void => {
+    evt.preventDefault();
+    evt.stopPropagation();
+    void app.workspace.openLinkText(
+      file.path,
+      "",
+      evt.metaKey || evt.ctrlKey,
+    );
+  };
+
   const headerEl = containerEl.createDiv({ cls: "os-embed-header" });
-  const titleEl = headerEl.createSpan({ cls: "os-embed-title" });
+  const titleEl = headerEl.createEl("button", {
+    cls: "clickable-icon os-embed-title",
+    attr: { type: "button", "aria-label": t("emb.openFile", { name: file.basename }) },
+  });
   const iconEl = titleEl.createSpan({
     cls: "os-embed-icon",
     attr: { "aria-hidden": "true" },
@@ -123,21 +136,19 @@ async function renderSheetEmbedInto(
     text:
       wb.sheets.length > 1 ? `${file.basename} · ${sheet.name}` : file.basename,
   });
+  titleEl.addEventListener("click", openSheet);
 
   const openBtn = headerEl.createEl("button", {
     cls: "clickable-icon os-embed-open-btn",
-    text: t("emb.open"),
     attr: { type: "button", "aria-label": t("emb.openFile", { name: file.basename }) },
   });
-  openBtn.addEventListener("click", (evt) => {
-    evt.preventDefault();
-    evt.stopPropagation();
-    void app.workspace.openLinkText(
-      file.path,
-      "",
-      evt.metaKey || evt.ctrlKey,
-    );
+  const openIcon = openBtn.createSpan({
+    cls: "os-embed-open-icon",
+    attr: { "aria-hidden": "true" },
   });
+  setIcon(openIcon, "arrow-up-right");
+  openBtn.createSpan({ text: t("emb.open") });
+  openBtn.addEventListener("click", openSheet);
 
   if (rawEndRow < startRow || rawEndCol < startCol) {
     containerEl.createDiv({ cls: "os-embed-empty", text: t("emb.empty") });
