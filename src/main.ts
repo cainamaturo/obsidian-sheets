@@ -4,6 +4,7 @@ import {
   MarkdownView,
   Notice,
   Plugin,
+  TFile,
   TFolder,
   WorkspaceLeaf,
   normalizePath,
@@ -13,8 +14,15 @@ import { createEmptyWorkbook, serializeWorkbook } from "./model/document";
 import {
   DEFAULT_SETTINGS,
   SheetsSettingTab,
+  settingsToFormatOptions,
   type SheetsSettings,
 } from "./settings";
+import { TemplatePickerModal } from "./ui/TemplatePickerModal";
+import {
+  createLivePreviewEmbedExtension,
+  parseSheetEmbedSrc,
+  SheetEmbedChild,
+} from "./ui/EmbedRenderer";
 import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
 
 export default class SheetsPlugin extends Plugin {
@@ -59,6 +67,23 @@ export default class SheetsPlugin extends Plugin {
       name: "Create new spreadsheet",
       callback: () => {
         void this.createNewSheet();
+      },
+    });
+
+    this.addCommand({
+      id: "create-sheet-from-template",
+      name: "Create spreadsheet from template",
+      callback: () => {
+        new TemplatePickerModal(this.app, (tpl) => {
+          const wb = tpl.build({
+            currency: this.settings.defaultCurrency,
+            decimals: this.settings.defaultDecimals,
+            rowCount: this.settings.defaultRowCount,
+            colCount: this.settings.defaultColCount,
+            freezeFirstRow: this.settings.freezeFirstRow,
+          });
+          void this.createSheetFromWorkbook(wb, undefined, tpl.defaultFileName);
+        }).open();
       },
     });
 
@@ -113,6 +138,37 @@ export default class SheetsPlugin extends Plugin {
         return true;
       },
     });
+
+    // Reading view Markdown embeds: ![[file.sheet]], ![[file.sheet#Tab]], ![[file.sheet#Tab!A1:D10]]
+    this.registerMarkdownPostProcessor((element, context) => {
+      const embeds = element.querySelectorAll(".internal-embed");
+      embeds.forEach((embed) => {
+        const src = embed.getAttribute("src");
+        if (!src) return;
+        const target = parseSheetEmbedSrc(src);
+        if (!target) return;
+        const file = this.app.metadataCache.getFirstLinkpathDest(
+          target.filePath,
+          context.sourcePath,
+        );
+        if (!(file instanceof TFile)) return;
+        embed.empty();
+        embed.addClass("os-sheet-embed");
+        const container = embed.createDiv({ cls: "os-sheet-embed-body" });
+        context.addChild(
+          new SheetEmbedChild(container, this.app, file, target, () =>
+            settingsToFormatOptions(this.settings),
+          ),
+        );
+      });
+    });
+
+    // Live Preview inline embeds via public CM6 editor extension
+    this.registerEditorExtension(
+      createLivePreviewEmbedExtension(this.app, () =>
+        settingsToFormatOptions(this.settings),
+      ),
+    );
 
     this.addSettingTab(new SheetsSettingTab(this.app, this));
   }
