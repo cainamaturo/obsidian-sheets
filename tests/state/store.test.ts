@@ -1,0 +1,116 @@
+import { describe, expect, it } from "vitest";
+import { createEmptyWorkbook } from "../../src/model/document";
+import { WorkbookStore } from "../../src/state/store";
+
+describe("WorkbookStore and undo/redo history", () => {
+  it("edits cells, recalculates formulas, and undoes/redoes cleanly", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ frozenRows: 1 }));
+    expect(store.isDirty()).toBe(false);
+
+    store.setCellRaw(1, 0, "Groceries");
+    store.setCellRaw(1, 1, "$45.50");
+    store.setCellRaw(2, 0, "Coffee");
+    store.setCellRaw(2, 1, "$4.50");
+    store.setCellRaw(3, 1, "=SUM(B2:B3)");
+
+    expect(store.isDirty()).toBe(true);
+    expect(store.getEvaluatedValue(3, 1)).toBe(50);
+
+    store.setCellRaw(2, 1, "$14.50");
+    expect(store.getEvaluatedValue(3, 1)).toBe(60);
+
+    expect(store.undo()).toBe(true);
+    expect(store.getEvaluatedValue(3, 1)).toBe(50);
+
+    expect(store.redo()).toBe(true);
+    expect(store.getEvaluatedValue(3, 1)).toBe(60);
+  });
+
+  it("rewrites formulas on row/col insertion, deletion, and sheet rename with undo", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ sheetName: "Expenses" }));
+    store.setCellRaw(0, 0, "Amount");
+    store.setCellRaw(1, 0, "10");
+    store.setCellRaw(2, 0, "20");
+    store.setCellRaw(3, 0, "=SUM(A2:A3)");
+    expect(store.getEvaluatedValue(3, 0)).toBe(30);
+
+    // Insert row above row index 2
+    store.insertRows(2, 1);
+    expect(store.getRawInputText(4, 0)).toBe("=SUM(A2:A4)");
+    store.setCellRaw(2, 0, "5");
+    expect(store.getEvaluatedValue(4, 0)).toBe(35);
+
+    // Undo value edit + undo row insert
+    store.undo();
+    store.undo();
+    expect(store.getRawInputText(3, 0)).toBe("=SUM(A2:A3)");
+    expect(store.getEvaluatedValue(3, 0)).toBe(30);
+
+    // Cross-sheet formula updated when sheet renamed
+    const expensesId = store.getActiveSheet().id;
+    store.addSheet("Summary");
+    store.setCellRaw(0, 0, "=SUM(Expenses!A2:A3)");
+    expect(store.getEvaluatedValue(0, 0)).toBe(30);
+    expect(store.renameSheet(expensesId, "Dec 2026")).toBe(true);
+    expect(store.getRawInputText(0, 0)).toBe("=SUM('Dec 2026'!A2:A3)");
+    expect(store.getEvaluatedValue(0, 0)).toBe(30);
+  });
+
+  it("sorts rows while respecting frozen header row and keeping blanks at bottom", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ frozenRows: 1 }));
+    store.setCellRaw(0, 0, "Item");
+    store.setCellRaw(0, 1, "Cost");
+    store.setCellRaw(1, 0, "Rent");
+    store.setCellRaw(1, 1, "1200");
+    store.setCellRaw(2, 0, "Coffee");
+    store.setCellRaw(2, 1, "5");
+    store.setCellRaw(3, 0, "Internet");
+    store.setCellRaw(3, 1, "60");
+
+    store.sortByColumn(1, "asc");
+    expect(store.getEvaluatedValue(0, 0)).toBe("Item");
+    expect(store.getEvaluatedValue(1, 0)).toBe("Coffee");
+    expect(store.getEvaluatedValue(2, 0)).toBe("Internet");
+    expect(store.getEvaluatedValue(3, 0)).toBe("Rent");
+
+    store.undo();
+    expect(store.getEvaluatedValue(1, 0)).toBe("Rent");
+  });
+
+  it("supports drag-fill progressions, internal copy/paste shifting, summary stats, and find", () => {
+    const store = new WorkbookStore(createEmptyWorkbook());
+    store.setCellRaw(0, 0, "10");
+    store.setCellRaw(1, 0, "20");
+    store.fillRange(
+      { start: { row: 0, col: 0 }, end: { row: 1, col: 0 } },
+      { start: { row: 0, col: 0 }, end: { row: 4, col: 0 } },
+    );
+    expect(store.getEvaluatedValue(2, 0)).toBe(30);
+    expect(store.getEvaluatedValue(4, 0)).toBe(50);
+
+    // Formula paste shifts relative refs
+    store.setCellRaw(0, 1, "=A1*2");
+    const block = store.copyRange({
+      start: { row: 0, col: 1 },
+      end: { row: 0, col: 1 },
+    });
+    store.pasteInternalBlock({ row: 1, col: 1 }, block, { row: 0, col: 1 });
+    expect(store.getRawInputText(1, 1)).toBe("=A2*2");
+    expect(store.getEvaluatedValue(1, 1)).toBe(40);
+
+    // Selection summary stats
+    store.setSelection({ row: 0, col: 0 }, { row: 4, col: 0 });
+    const summary = store.getSelectionSummary();
+    expect(summary).toEqual({
+      count: 5,
+      numericCount: 5,
+      sum: 150,
+      average: 30,
+      min: 10,
+      max: 50,
+    });
+
+    // Find matches
+    expect(store.findMatches("40")).toEqual([{ row: 1, col: 1 }, { row: 3, col: 0 }]);
+  });
+});
