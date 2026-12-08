@@ -431,14 +431,14 @@ export class VirtualGrid extends Component {
       if (!target) return;
 
       const resizeEl = target.closest(".os-col-resize");
-      if (resizeEl?.instanceOf(HTMLElement)) {
+      if (resizeEl instanceof HTMLElement) {
         const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
         if (col >= 0) this.autoFitColumn(col);
         return;
       }
 
       const cellEl = target.closest(".os-cell");
-      if (cellEl?.instanceOf(HTMLElement)) {
+      if (cellEl instanceof HTMLElement) {
         const coord = this.readCellDataset(cellEl);
         if (coord) this.startEdit(coord);
       }
@@ -449,7 +449,7 @@ export class VirtualGrid extends Component {
       if (!target) return;
 
       const colHdr = target.closest(".os-col-header");
-      if (colHdr?.instanceOf(HTMLElement)) {
+      if (colHdr instanceof HTMLElement) {
         evt.preventDefault();
         const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
         if (col >= 0) {
@@ -460,7 +460,7 @@ export class VirtualGrid extends Component {
       }
 
       const rowHdr = target.closest(".os-row-header");
-      if (rowHdr?.instanceOf(HTMLElement)) {
+      if (rowHdr instanceof HTMLElement) {
         evt.preventDefault();
         const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
         if (row >= 0) {
@@ -471,7 +471,7 @@ export class VirtualGrid extends Component {
       }
 
       const cellEl = target.closest(".os-cell");
-      if (cellEl?.instanceOf(HTMLElement)) {
+      if (cellEl instanceof HTMLElement) {
         evt.preventDefault();
         const coord = this.readCellDataset(cellEl);
         if (coord) {
@@ -553,7 +553,7 @@ export class VirtualGrid extends Component {
 
     // Column resize drag
     const resizeEl = target.closest(".os-col-resize");
-    if (resizeEl?.instanceOf(HTMLElement)) {
+    if (resizeEl instanceof HTMLElement) {
       evt.preventDefault();
       const col = Number.parseInt(resizeEl.dataset.col ?? "-1", 10);
       if (col >= 0) {
@@ -567,7 +567,7 @@ export class VirtualGrid extends Component {
 
     // Column header click
     const colHdr = target.closest(".os-col-header");
-    if (colHdr?.instanceOf(HTMLElement)) {
+    if (colHdr instanceof HTMLElement) {
       const col = Number.parseInt(colHdr.dataset.col ?? "-1", 10);
       if (col >= 0) {
         this.commitEdit();
@@ -579,7 +579,7 @@ export class VirtualGrid extends Component {
 
     // Row header click
     const rowHdr = target.closest(".os-row-header");
-    if (rowHdr?.instanceOf(HTMLElement)) {
+    if (rowHdr instanceof HTMLElement) {
       const row = Number.parseInt(rowHdr.dataset.row ?? "-1", 10);
       if (row >= 0) {
         this.commitEdit();
@@ -591,7 +591,7 @@ export class VirtualGrid extends Component {
 
     // Cell click/tap
     const cellEl = target.closest(".os-cell");
-    if (!cellEl?.instanceOf(HTMLElement)) return;
+    if (!(cellEl instanceof HTMLElement)) return;
     const coord = this.readCellDataset(cellEl);
     if (!coord) return;
 
@@ -1426,17 +1426,12 @@ function clamp(n: number, min: number, max: number): number {
 function getEventHtmlElement(evt: UIEvent): HTMLElement | null {
   const node = evt.targetNode;
   if (!node) return null;
-  if (node.instanceOf(HTMLElement)) return node;
+  if (node instanceof HTMLElement) return node;
   return node.parentElement;
 }
 
 function asHtmlElement(target: EventTarget | null): HTMLElement | null {
-  if (!target || typeof target !== "object") return null;
-  if ("instanceOf" in target) {
-    const node = target as Node;
-    if (node.instanceOf(HTMLElement)) return node;
-  }
-  return null;
+  return target instanceof HTMLElement ? target : null;
 }
 
 export { DEFAULT_ROW_HEIGHT };

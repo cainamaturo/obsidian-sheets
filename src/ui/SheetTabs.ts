@@ -1,0 +1,145 @@
+import { App, Component, Notice, setIcon } from "obsidian";
+import { formatCellValue, type FormatOptions } from "../format/formatter";
+import type { WorkbookStore } from "../state/store";
+import { openSheetTabMenu, SheetRenameModal } from "./menus";
+
+export class SheetTabs extends Component {
+  private barEl: HTMLElement;
+  private tabsScrollEl: HTMLElement;
+  private summaryBtn: HTMLButtonElement;
+  private lastSumFormatted = "";
+
+  constructor(
+    containerEl: HTMLElement,
+    private readonly app: App,
+    private readonly store: WorkbookStore,
+    private readonly getFormatOptions: () => FormatOptions,
+    private readonly getStarterOpts: () => {
+      rowCount: number;
+      colCount: number;
+      frozenRows: number;
+    },
+  ) {
+    super();
+    this.barEl = containerEl.createDiv({ cls: "os-bottom-bar" });
+    this.tabsScrollEl = this.barEl.createDiv({
+      cls: "os-tabs-list",
+      attr: { role: "tablist", "aria-label": "Workbook sheets" },
+    });
+
+    const addBtn = this.barEl.createEl("button", {
+      cls: "os-tab-add-btn",
+      attr: {
+        type: "button",
+        "aria-label": "Add sheet",
+        "data-tooltip-position": "top",
+      },
+    });
+    const icon = addBtn.createSpan({ attr: { "aria-hidden": "true" } });
+    setIcon(icon, "plus");
+    this.registerDomEvent(addBtn, "click", () => {
+      this.store.addSheet(undefined, this.getStarterOpts());
+    });
+
+    this.summaryBtn = this.barEl.createEl("button", {
+      cls: "os-status-summary os-hidden",
+      attr: {
+        type: "button",
+        "aria-label": "Selection summary (click to copy sum)",
+        "data-tooltip-position": "top",
+      },
+    });
+    this.registerDomEvent(this.summaryBtn, "click", () => {
+      if (!this.lastSumFormatted) return;
+      void this.barEl.win.navigator.clipboard
+        .writeText(this.lastSumFormatted)
+        .then(() => {
+          new Notice(`Copied ${this.lastSumFormatted}`);
+        })
+        .catch(() => {
+          // Ignore clipboard write failure
+        });
+    });
+  }
+
+  override onload(): void {
+    this.renderTabs();
+    this.renderSummary();
+
+    const unsub = this.store.subscribe((evt) => {
+      if (evt.type === "sheet" || evt.type === "structure" || evt.type === "reset") {
+        this.renderTabs();
+      }
+      this.renderSummary();
+    });
+    this.register(unsub);
+  }
+
+  private renderTabs(): void {
+    this.tabsScrollEl.empty();
+    const wb = this.store.getWorkbook();
+    const activeId = this.store.getActiveSheet().id;
+
+    for (const sheet of wb.sheets) {
+      const isActive = sheet.id === activeId;
+      const tab = this.tabsScrollEl.createEl("button", {
+        cls: isActive ? "os-sheet-tab is-active" : "os-sheet-tab",
+        text: sheet.name,
+        attr: {
+          type: "button",
+          role: "tab",
+          "aria-selected": String(isActive),
+        },
+      });
+      tab.addEventListener("click", () => {
+        this.store.setActiveSheet(sheet.id);
+      });
+      tab.addEventListener("dblclick", () => {
+        new SheetRenameModal(this.app, sheet.name, (nextName) => {
+          this.store.renameSheet(sheet.id, nextName);
+        }).open();
+      });
+      tab.addEventListener("contextmenu", (evt) => {
+        evt.preventDefault();
+        openSheetTabMenu(evt, this.app, this.store, sheet.id);
+      });
+    }
+  }
+
+  private renderSummary(): void {
+    const sel = this.store.getSelection();
+    const isMulti =
+      sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+    if (!isMulti) {
+      this.summaryBtn.addClass("os-hidden");
+      this.lastSumFormatted = "";
+      return;
+    }
+
+    const stats = this.store.getSelectionSummary();
+    if (stats.count === 0) {
+      this.summaryBtn.addClass("os-hidden");
+      this.lastSumFormatted = "";
+      return;
+    }
+
+    const fmtOpts = this.getFormatOptions();
+    const parts: string[] = [];
+
+    if (stats.numericCount > 0) {
+      const sumStr = formatCellValue(stats.sum, { type: "auto" }, fmtOpts);
+      const avgStr = formatCellValue(stats.average, { type: "auto" }, fmtOpts);
+      this.lastSumFormatted = sumStr;
+      parts.push(`Sum ${sumStr}`);
+      if (stats.numericCount > 1) {
+        parts.push(`Avg ${avgStr}`);
+      }
+    } else {
+      this.lastSumFormatted = String(stats.count);
+    }
+    parts.push(`Count ${stats.count}`);
+
+    this.summaryBtn.setText(parts.join(" · "));
+    this.summaryBtn.removeClass("os-hidden");
+  }
+}

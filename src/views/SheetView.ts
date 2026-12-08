@@ -5,10 +5,10 @@ import {
   normalizePath,
   setIcon,
 } from "obsidian";
-import { sheetToCsv, type CsvDelimiter } from "../io/csv";
+import { csvToSheet, sheetToCsv, type CsvDelimiter } from "../io/csv";
 import { sheetToMarkdown } from "../io/markdown";
 import type SheetsPlugin from "../main";
-import { serializeWorkbook } from "../model/document";
+import { serializeWorkbook, uniqueSheetName } from "../model/document";
 import {
   convertLegacyFortuneSheet,
   parseWorkbookJson,
@@ -16,6 +16,15 @@ import {
 } from "../model/schema";
 import { settingsToFormatOptions } from "../settings";
 import { WorkbookStore } from "../state/store";
+import { FindBar } from "../ui/FindBar";
+import { FormulaBar } from "../ui/FormulaBar";
+import {
+  openCellContextMenu,
+  openColumnContextMenu,
+  openRowContextMenu,
+} from "../ui/menus";
+import { SheetTabs } from "../ui/SheetTabs";
+import { SheetToolbar } from "../ui/SheetToolbar";
 import { VirtualGrid } from "../ui/VirtualGrid";
 
 export const VIEW_TYPE_SHEET = "sheets-view";
@@ -25,7 +34,11 @@ const AUTOSAVE_DELAY_MS = 1000;
 export class SheetView extends TextFileView {
   private store: WorkbookStore | null = null;
   private unsubscribeStore: (() => void) | null = null;
+  private toolbar: SheetToolbar | null = null;
+  private formulaBar: FormulaBar | null = null;
+  private findBar: FindBar | null = null;
   private grid: VirtualGrid | null = null;
+  private sheetTabs: SheetTabs | null = null;
   private canSave = false;
   private lastSerialized = "";
   private saveTimer: number | null = null;
@@ -140,6 +153,29 @@ export class SheetView extends TextFileView {
     this.grid?.refreshAll();
   }
 
+  async copySelectionAsMarkdown(): Promise<void> {
+    if (!this.store || !this.rootEl) return;
+    const sheet = this.store.getActiveSheet();
+    const sel = this.store.getSelection();
+    const isMulti = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+    const md = sheetToMarkdown(
+      sheet,
+      (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
+      settingsToFormatOptions(this.plugin.settings),
+      isMulti ? { range: sel } : undefined,
+    );
+    if (!md.trim()) {
+      new Notice("Selection is empty.");
+      return;
+    }
+    try {
+      await this.rootEl.win.navigator.clipboard.writeText(md);
+      new Notice("Copied Markdown table to clipboard.");
+    } catch {
+      new Notice("Unable to write to clipboard.");
+    }
+  }
+
   async exportToMarkdownFile(): Promise<void> {
     if (!this.store || !this.file) return;
     const sheet = this.store.getActiveSheet();
@@ -182,6 +218,34 @@ export class SheetView extends TextFileView {
     new Notice(`Exported CSV to ${targetPath}.`);
   }
 
+  importCsvIntoNewTab(): void {
+    if (!this.store || !this.rootEl) return;
+    const input = this.rootEl.doc.createElement("input");
+    input.type = "file";
+    input.accept = ".csv,text/csv";
+    input.addEventListener("change", () => {
+      const file = input.files?.[0];
+      if (!file || !this.store) return;
+      void file.text().then((text) => {
+        if (!this.store) return;
+        const baseName = file.name.replace(/\.csv$/i, "") || "Imported";
+        const wb = this.store.getWorkbook();
+        const imported = csvToSheet(
+          text,
+          uniqueSheetName(wb, baseName),
+          { boldHeader: true },
+        );
+        const nextWb = structuredClone(wb);
+        nextWb.sheets.push(imported);
+        nextWb.activeSheet = imported.id;
+        this.store.replaceWorkbook(nextWb);
+        this.scheduleSave();
+        new Notice(`Imported "${imported.name}".`);
+      });
+    });
+    input.click();
+  }
+
   private async createUniqueVaultFile(
     folder: string,
     baseName: string,
@@ -214,20 +278,109 @@ export class SheetView extends TextFileView {
     this.rootEl.empty();
     this.applyDisplayClasses();
 
+    const toolbarHost = this.rootEl.createDiv({ cls: "os-toolbar-host" });
+    const formulaHost = this.rootEl.createDiv({ cls: "os-formula-host" });
+    const findHost = this.rootEl.createDiv({ cls: "os-find-host" });
     const gridHost = this.rootEl.createDiv({ cls: "os-grid-host" });
+    const tabsHost = this.rootEl.createDiv({ cls: "os-tabs-host" });
+
     this.grid = new VirtualGrid(gridHost, this.app, this.store, {
       getFormatOptions: () => settingsToFormatOptions(this.plugin.settings),
       getSourcePath: () => this.file?.path ?? "",
       getRowBaseHeight: () =>
         this.plugin.settings.rowDensity === "compact" ? 26 : 32,
+      onEditStateChange: (editing) => {
+        this.formulaBar?.onGridEditStateChange(editing);
+      },
+      onOpenCellMenu: (evt, coord) => {
+        if (!this.store || !this.grid) return;
+        openCellContextMenu(evt, this.store, this.grid, coord, () => {
+          void this.copySelectionAsMarkdown();
+        });
+      },
+      onOpenColMenu: (evt, col) => {
+        if (!this.store || !this.grid) return;
+        openColumnContextMenu(
+          evt,
+          this.store,
+          this.grid,
+          col,
+          this.plugin.settings.defaultCurrency,
+          this.plugin.settings.defaultDecimals,
+        );
+      },
+      onOpenRowMenu: (evt, row) => {
+        if (!this.store) return;
+        openRowContextMenu(evt, this.store, row);
+      },
+      onRequestFind: () => {
+        this.findBar?.open();
+      },
     });
+
+    this.toolbar = new SheetToolbar(toolbarHost, this.store, this.grid, {
+      getDefaultCurrency: () => this.plugin.settings.defaultCurrency,
+      getDefaultDecimals: () => this.plugin.settings.defaultDecimals,
+      onToggleFind: () => this.findBar?.toggle(),
+      onCopyMarkdown: () => {
+        void this.copySelectionAsMarkdown();
+      },
+      onExportMarkdown: () => {
+        void this.exportToMarkdownFile();
+      },
+      onExportCsv: () => {
+        void this.exportToCsvFile();
+      },
+      onImportCsv: () => {
+        this.importCsvIntoNewTab();
+      },
+    });
+
+    this.formulaBar = new FormulaBar(formulaHost, this.store, this.grid);
+
+    this.findBar = new FindBar(findHost, this.store, this.grid, () =>
+      settingsToFormatOptions(this.plugin.settings),
+    );
+
+    this.sheetTabs = new SheetTabs(
+      tabsHost,
+      this.app,
+      this.store,
+      () => settingsToFormatOptions(this.plugin.settings),
+      () => ({
+        rowCount: this.plugin.settings.defaultRowCount,
+        colCount: this.plugin.settings.defaultColCount,
+        frozenRows: this.plugin.settings.freezeFirstRow ? 1 : 0,
+      }),
+    );
+
+    this.addChild(this.toolbar);
+    this.addChild(this.formulaBar);
+    this.addChild(this.findBar);
     this.addChild(this.grid);
+    this.addChild(this.sheetTabs);
   }
 
   private teardownUI(): void {
+    if (this.toolbar) {
+      this.removeChild(this.toolbar);
+      this.toolbar = null;
+    }
+    if (this.formulaBar) {
+      this.removeChild(this.formulaBar);
+      this.formulaBar = null;
+    }
+    if (this.findBar) {
+      this.removeChild(this.findBar);
+      this.findBar = null;
+    }
     if (this.grid) {
       this.removeChild(this.grid);
       this.grid = null;
+    }
+    if (this.sheetTabs) {
+      this.removeChild(this.sheetTabs);
+      this.sheetTabs = null;
     }
   }
 
