@@ -1,4 +1,4 @@
-import { Component, Menu, setIcon } from "obsidian";
+import { Component, setIcon } from "obsidian";
 import type { CustomCurrencyDef } from "../format/formatter";
 import type {
   BorderStyleKind,
@@ -24,11 +24,6 @@ export interface ToolbarCallbacks {
   getCustomCurrencies: () => CustomCurrencyDef[];
   getRecentColors: () => string[];
   onSaveRecentColor: (hex: string) => void;
-  onToggleFind: () => void;
-  onCopyMarkdown: () => void;
-  onExportMarkdown: () => void;
-  onExportCsv: () => void;
-  onImportCsv: () => void;
 }
 
 const OVERFLOW_CYCLE: TextOverflowMode[] = ["overflow", "wrap", "clip"];
@@ -387,16 +382,6 @@ export class SheetToolbar extends Component {
     this.makeIconBtn(formatGroup, "sigma", "Insert SUM formula", () => {
       insertAutoSum(this.store, this.grid);
     });
-
-    this.barEl.createDiv({ cls: "os-tb-spacer" });
-
-    this.makeIconBtn(this.barEl, "search", "Find in sheet", () => {
-      this.callbacks.onToggleFind();
-    });
-
-    this.makeIconBtn(this.barEl, "ellipsis", "More options", (evt) => {
-      this.openOverflowMenu(evt);
-    });
   }
 
   private makeGroup(label: string, extraCls?: string): HTMLElement {
@@ -560,66 +545,5 @@ export class SheetToolbar extends Component {
         list[nextIdx]?.focus();
       }
     });
-  }
-
-  private openOverflowMenu(evt: MouseEvent): void {
-    const sheet = this.store.getActiveSheet();
-    const menu = new Menu();
-
-    menu.addItem((item) =>
-      item
-        .setTitle(sheet.frozenRows ? "Unfreeze header row" : "Freeze first row")
-        .setIcon(sheet.frozenRows ? "pin-off" : "pin")
-        .onClick(() => {
-          this.store.setFrozen(sheet.frozenRows ? 0 : 1, undefined);
-        }),
-    );
-
-    menu.addItem((item) =>
-      item
-        .setTitle("Add 25 rows at bottom")
-        .setIcon("rows-3")
-        .onClick(() => {
-          this.store.insertRows(sheet.rowCount, 25);
-        }),
-    );
-
-    menu.addItem((item) =>
-      item
-        .setTitle("Add column at right")
-        .setIcon("columns-3")
-        .onClick(() => {
-          this.store.insertCols(sheet.colCount, 1);
-        }),
-    );
-
-    menu.addSeparator();
-
-    menu.addItem((item) =>
-      item
-        .setTitle("Copy selection as Markdown table")
-        .setIcon("copy")
-        .onClick(() => this.callbacks.onCopyMarkdown()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle("Export sheet to Markdown")
-        .setIcon("file-text")
-        .onClick(() => this.callbacks.onExportMarkdown()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle("Export sheet to CSV")
-        .setIcon("download")
-        .onClick(() => this.callbacks.onExportCsv()),
-    );
-    menu.addItem((item) =>
-      item
-        .setTitle("Import CSV into new tab")
-        .setIcon("upload")
-        .onClick(() => this.callbacks.onImportCsv()),
-    );
-
-    menu.showAtMouseEvent(evt);
   }
 }

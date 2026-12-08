@@ -1,4 +1,5 @@
 import {
+  Menu,
   Notice,
   TextFileView,
   WorkspaceLeaf,
@@ -6,6 +7,16 @@ import {
   setIcon,
 } from "obsidian";
 import { csvToSheet, sheetToCsv, type CsvDelimiter } from "../io/csv";
+import {
+  sheetToHtml,
+  sheetToJson,
+  sheetToOdt,
+  sheetToPdf,
+  sheetToPlainText,
+  sheetToTsv,
+  workbookToOds,
+  workbookToXlsx,
+} from "../io/exporters";
 import { sheetToMarkdown } from "../io/markdown";
 import type SheetsPlugin from "../main";
 import { serializeWorkbook, uniqueSheetName } from "../model/document";
@@ -136,14 +147,74 @@ export class SheetView extends TextFileView {
     this.rootEl = this.contentEl.createDiv({ cls: "os-sheet-root" });
     this.applyDisplayClasses();
 
-    this.addAction("file-text", "Export to Markdown", () => {
-      void this.exportToMarkdownFile();
+    // Top-lane actions placed beside Obsidian's native 3-dot pane menu
+    this.addAction("search", "Find in sheet", () => {
+      this.findBar?.toggle();
     });
-    this.addAction("download", "Export to CSV", () => {
-      void this.exportToCsvFile();
+    const exportBtn = this.addAction("download", "Export spreadsheet", () => {
+      this.toggleExportPopover(exportBtn);
     });
+    exportBtn.setAttribute("aria-haspopup", "menu");
+    exportBtn.setAttribute("aria-expanded", "false");
 
     await Promise.resolve();
+  }
+
+  override onPaneMenu(menu: Menu, source: string): void {
+    super.onPaneMenu(menu, source);
+    if (!this.store) return;
+    const sheet = this.store.getActiveSheet();
+
+    menu.addSeparator();
+
+    menu.addItem((item) =>
+      item
+        .setTitle(sheet.frozenRows ? "Unfreeze rows" : "Freeze first row")
+        .setIcon(sheet.frozenRows ? "pin-off" : "pin")
+        .onClick(() => {
+          this.store?.setFrozen(sheet.frozenRows ? 0 : 1, undefined);
+        }),
+    );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Add 25 rows at bottom")
+        .setIcon("rows-3")
+        .onClick(() => {
+          const cur = this.store?.getActiveSheet();
+          if (cur) this.store?.insertRows(cur.rowCount, 25);
+        }),
+    );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Add column at right")
+        .setIcon("columns-3")
+        .onClick(() => {
+          const cur = this.store?.getActiveSheet();
+          if (cur) this.store?.insertCols(cur.colCount, 1);
+        }),
+    );
+
+    menu.addSeparator();
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Copy selection as Markdown table")
+        .setIcon("copy")
+        .onClick(() => {
+          void this.copySelectionAsMarkdown();
+        }),
+    );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Import CSV into new tab")
+        .setIcon("upload")
+        .onClick(() => {
+          this.importCsvIntoNewTab();
+        }),
+    );
   }
 
   override async onClose(): Promise<void> {
@@ -225,6 +296,105 @@ export class SheetView extends TextFileView {
     new Notice(`Exported CSV to ${targetPath}.`);
   }
 
+  async exportToFormat(
+    format: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "odt" | "pdf",
+  ): Promise<void> {
+    if (!this.store || !this.file) return;
+    if (format === "md") {
+      await this.exportToMarkdownFile();
+      return;
+    }
+    if (format === "csv") {
+      await this.exportToCsvFile();
+      return;
+    }
+
+    const wb = this.store.getWorkbook();
+    const sheet = this.store.getActiveSheet();
+    const fmtOpts = settingsToFormatOptions(this.plugin.settings);
+    const getVal = (s: typeof sheet, r: number, c: number) =>
+      this.store!.getEvaluatedValue(r, c, s);
+    const parentPath = this.file.parent?.path ?? "";
+    const isMultiSheetFormat = format === "xlsx" || format === "ods";
+    const base = isMultiSheetFormat
+      ? this.file.basename
+      : `${this.file.basename}${wb.sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
+
+    let targetPath: string;
+    if (format === "xlsx") {
+      const bin = workbookToXlsx(wb, getVal);
+      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "xlsx", bin);
+    } else if (format === "ods") {
+      const bin = workbookToOds(wb, getVal, fmtOpts);
+      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "ods", bin);
+    } else if (format === "odt") {
+      const bin = sheetToOdt(sheet, getVal, fmtOpts, base);
+      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "odt", bin);
+    } else if (format === "pdf") {
+      const bin = sheetToPdf(sheet, getVal, fmtOpts, base);
+      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "pdf", bin);
+    } else {
+      let text = "";
+      if (format === "tsv") text = sheetToTsv(sheet, getVal, fmtOpts);
+      else if (format === "json") text = sheetToJson(sheet, getVal, fmtOpts);
+      else if (format === "txt") text = sheetToPlainText(sheet, getVal, fmtOpts);
+      else text = sheetToHtml(sheet, getVal, fmtOpts, base);
+      targetPath = await this.createUniqueVaultFile(parentPath, base, format, text);
+    }
+
+    new Notice(`Exported to ${targetPath}.`);
+  }
+
+  private toggleExportPopover(anchorEl: HTMLElement): void {
+    if (!this.popovers || !this.store) return;
+    this.popovers.toggle(
+      "export-menu",
+      anchorEl,
+      (panel, close) => {
+        const entries: Array<{
+          label: string;
+          ext: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "odt" | "pdf";
+        }> = [
+          { label: "CSV (.csv)", ext: "csv" },
+          { label: "TSV (.tsv)", ext: "tsv" },
+          { label: "Markdown table (.md)", ext: "md" },
+          { label: "JSON (.json)", ext: "json" },
+          { label: "Plain text (.txt)", ext: "txt" },
+          { label: "HTML (.html)", ext: "html" },
+          { label: "Excel (.xlsx)", ext: "xlsx" },
+          { label: "OpenDocument sheet (.ods)", ext: "ods" },
+          { label: "OpenDocument text (.odt)", ext: "odt" },
+          { label: "PDF (.pdf)", ext: "pdf" },
+        ];
+
+        for (const item of entries) {
+          const btn = panel.createEl("button", {
+            cls: "os-pop-item",
+            text: item.label,
+            attr: { type: "button", role: "menuitem" },
+          });
+          btn.addEventListener("click", () => {
+            close();
+            void this.exportToFormat(item.ext);
+          });
+        }
+
+        panel.createDiv({ cls: "os-pop-divider" });
+
+        const copyMdBtn = panel.createEl("button", {
+          cls: "os-pop-item",
+          text: "Copy selection as Markdown",
+          attr: { type: "button", role: "menuitem" },
+        });
+        copyMdBtn.addEventListener("click", () => {
+          close();
+          void this.copySelectionAsMarkdown();
+        });
+      },
+      { role: "menu", alignEnd: true, label: "Export spreadsheet" },
+    );
+  }
+
   importCsvIntoNewTab(): void {
     if (!this.store || !this.rootEl) return;
     const input = this.rootEl.doc.createElement("input");
@@ -251,6 +421,26 @@ export class SheetView extends TextFileView {
       });
     });
     input.click();
+  }
+
+  private async createUniqueVaultBinaryFile(
+    folder: string,
+    baseName: string,
+    ext: string,
+    bytes: Uint8Array,
+  ): Promise<string> {
+    const safeBase = baseName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
+    const prefix = folder && folder !== "/" ? `${folder}/` : "";
+    let candidate = normalizePath(`${prefix}${safeBase}.${ext}`);
+    let counter = 2;
+    while (this.app.vault.getAbstractFileByPath(candidate)) {
+      candidate = normalizePath(`${prefix}${safeBase} ${counter}.${ext}`);
+      counter++;
+    }
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    await this.app.vault.createBinary(candidate, copy.buffer);
+    return candidate;
   }
 
   private async createUniqueVaultFile(
@@ -355,19 +545,6 @@ export class SheetView extends TextFileView {
           ].slice(0, 6);
           this.plugin.settings.recentColors = next;
           void this.plugin.saveSettings();
-        },
-        onToggleFind: () => this.findBar?.toggle(),
-        onCopyMarkdown: () => {
-          void this.copySelectionAsMarkdown();
-        },
-        onExportMarkdown: () => {
-          void this.exportToMarkdownFile();
-        },
-        onExportCsv: () => {
-          void this.exportToCsvFile();
-        },
-        onImportCsv: () => {
-          this.importCsvIntoNewTab();
         },
       },
     );
