@@ -1,0 +1,41 @@
+{
+  "name": "obsidian-sheets",
+  "version": "0.1.0",
+  "description": "Lightweight, native spreadsheets for Obsidian with formulas, formatting, and mobile support.",
+  "main": "main.js",
+  "type": "module",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit --skipLibCheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:css": "node scripts/check-css.mjs",
+    "check:size": "node scripts/check-size.mjs",
+    "check": "node scripts/check.mjs",
+    "deploy:test": "node scripts/deploy-test-vault.mjs",
+    "version": "node version-bump.mjs && git add manifest.json versions.json"
+  },
+  "keywords": [
+    "obsidian",
+    "obsidian-plugin",
+    "spreadsheet",
+    "tables",
+    "formulas"
+  ],
+  "author": "caina",
+  "license": "MIT",
+  "devDependencies": {
+    "@codemirror/state": "^6.5.2",
+    "@codemirror/view": "^6.38.8",
+    "@types/node": "^22.15.17",
+    "esbuild": "^0.25.5",
+    "eslint": "^9.39.4",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "latest",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.59.1",
+    "vitest": "^3.2.4"
+  }
+}

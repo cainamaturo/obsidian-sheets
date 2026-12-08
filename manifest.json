@@ -1,0 +1,10 @@
+{
+  "id": "sheets",
+  "name": "Sheets",
+  "version": "0.1.0",
+  "minAppVersion": "1.6.0",
+  "description": "Create lightweight, native spreadsheets with formulas, formatting, and mobile support.",
+  "author": "caina",
+  "authorUrl": "http://localhost:3000/caina/obsidian-sheets",
+  "isDesktopOnly": false
+}

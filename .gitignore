@@ -1,0 +1,16 @@
+# Dependencies
+node_modules/
+
+# Build output (attached to GitHub releases, not committed to main)
+main.js
+*.js.map
+
+# Local sandbox test vault
+test/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

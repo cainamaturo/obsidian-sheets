@@ -1,0 +1,49 @@
+# AGENTS.md — Obsidian Sheets
+
+Concise operational contract for coding agents working on `obsidian-sheets` (`manifest.json` id: `sheets`).
+
+## 1. Hard Safety Guardrails
+
+- **Sandbox Vault Only:** Never read, modify, query, or target any Obsidian vault except `C:\Dev\obsidian-sheets\test\vault`. Always deploy via `npm.cmd run deploy:test` (path-guarded) and target only `vault="vault"` when using `Obsidian.com`.
+- **Zero Data Loss:** `SheetView` must never write to disk unless `isDirty === true && canSave === true`. Corrupt or unrecognized `.sheet` files lock saving (`canSave = false`) and present a recovery UI.
+- **Mobile Safe (`isDesktopOnly: false`):** Never import Node.js built-ins or Electron APIs in `src/`. Enforced by `eslint-plugin-obsidianmd` and `esbuild.config.mjs`.
+
+## 2. Architecture & Strict Layer Boundaries
+
+Pure logic modules under `src/model/`, `src/formula/`, `src/format/`, `src/io/`, `src/history/`, and `src/state/` **must never import `obsidian`, `@codemirror/*`, `electron`, or `node:*`** (enforced by ESLint `no-restricted-imports`). Keep all business logic 100% unit-testable in Node via Vitest.
+
+- `src/model/` — Versioned `.sheet` JSON schema, A1 address codec, sparse document operations, legacy FortuneSheet detection.
+- `src/formula/` — Tokenizer, recursive-descent AST parser, built-in functions, range-aware DAG recalculation, cycle detection (`#CYCLE!`), AST reference rewriting. Zero `eval()` / `new Function()`.
+- `src/format/` — Cached `Intl` number/currency/percent/date formatters and smart cell input parser.
+- `src/io/` — RFC 4180 CSV, clipboard TSV, Obsidian Flavored Markdown table import/export, legacy importer.
+- `src/history/` — Bounded atomic undo/redo command stack.
+- `src/state/` — `WorkbookStore` (document + formula engine + dirty state + selection + sorting + selection summary stats).
+- `src/views/` & `src/ui/` — Obsidian `TextFileView` and `Component` subclasses (`VirtualGrid`, `SheetToolbar`, `FormulaBar`, `SheetTabs`, `MobileBar`, `EmbedRenderer`, `FindBar`).
+
+## 3. Obsidian-Native UI & Runtime Policy
+
+- **Theme & Dark Mode:** Zero hardcoded hex, `rgb()`, or `hsl()` values in `styles.css` (enforced by `scripts/check-css.mjs`). Use only Obsidian CSS variables (`--table-*`, `--background-*`, `--text-*`, `--interactive-accent*`, `--color-*-rgb`, `--font-*`). Never use `!important` or `:has()`.
+- **Native Chrome:** Use Obsidian `setIcon` (Lucide), `new Menu()`, `Notice`, `Modal`, `Setting`, and sentence-case UI labels.
+- **Popout & Lifecycle Safety:** Use `registerEvent()` and `registerDomEvent()`. Never assign static inline styles in TS (`obsidianmd/no-static-styles-assignment`); toggle `.os-*` CSS classes and use `setCssProps()` only for dynamic coordinates/dimensions. Use `el.instanceOf(...)` for DOM type checks, `window.setTimeout` for timers, and `el.win` / `el.doc` instead of global `window` / `document`.
+- **Browser / Runtime Support:** Target Obsidian Electron Chromium + iOS Safari 16.4+ WKWebView + Android WebView (`minAppVersion: 1.6.0`). Use `@container` queries and standard `overflow: auto`; do not use volatile single-engine CSS features (e.g., `scroll-axis-lock`) or regex lookbehind.
+
+## 4. Skills & Reference Docs
+
+Workspace skills live in `skills/` and are registered via `.agents/skills.json`:
+- `skills/obsidian-plugin/SKILL.md` — Vendored `gapmiss/obsidian-plugin-skill` (`eslint-plugin-obsidianmd` rules, accessibility, memory management, submission rules).
+- `skills/obsidian-sheets-dev/SKILL.md` — Build, deploy, and sandbox Obsidian CLI QA workflow.
+- Global `obsidianmd/obsidian-skills` plugin (`obsidian-cli`, `obsidian-markdown`, `json-canvas`, `obsidian-bases`) is also available for CLI and Markdown standards.
+
+## 5. Verification Gate & Git Workflow
+
+Run the full check before **every** commit (use `npm.cmd` / `npx.cmd` on Windows PowerShell):
+
+```powershell
+npm.cmd run check
+```
+
+This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:size` (`main.js <= 150 KB`, `styles.css <= 50 KB`).
+
+- **Regression discipline:** Any bug fix must include a regression test in `tests/`.
+- **Commits:** Write clean, human Conventional Commits (`feat:`, `fix:`, `refactor:`, `style:`, `test:`, `docs:`, `chore:`), one logical change per commit, concise subject + brief *why* body when non-obvious.
+- **Push:** Push verified feature commits to `origin` (`http://localhost:3000/caina/obsidian-sheets`, branch `main`). Never commit `main.js`, `node_modules/`, or `test/`.

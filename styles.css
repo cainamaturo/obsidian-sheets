@@ -1,0 +1,11 @@
+/* Sheets for Obsidian — theme-native styles scoped under .os-* */
+
+.os-sheet-root {
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  block-size: 100%;
+  background-color: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
