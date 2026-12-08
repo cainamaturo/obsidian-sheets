@@ -1,5 +1,10 @@
 /* Sheets for Obsidian — theme-native styles scoped under .os-* */
 
+.os-view-content {
+  padding: 0;
+  overflow: hidden;
+}
+
 .os-sheet-root {
   display: flex;
   flex-direction: column;
@@ -8,4 +13,53 @@
   background-color: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-interface);
+  container: os-sheet / inline-size;
+}
+
+.os-status-card,
+.os-error-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-4-3);
+  margin: auto;
+  max-inline-size: 28rem;
+  padding: var(--size-4-6);
+  text-align: center;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background-color: var(--background-secondary);
+}
+
+.os-error-icon {
+  color: var(--text-warning);
+}
+
+.os-status-title,
+.os-error-title {
+  font-size: var(--font-ui-large);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.os-status-desc,
+.os-error-message {
+  margin: 0;
+  font-size: var(--font-ui-medium);
+  color: var(--text-muted);
+}
+
+.os-error-hint {
+  margin: 0;
+  font-size: var(--font-ui-small);
+  color: var(--text-faint);
+}
+
+.os-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
 }
