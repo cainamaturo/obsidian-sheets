@@ -27,6 +27,8 @@ export interface GridCallbacks {
   getFormatOptions: () => FormatOptions;
   getSourcePath: () => string;
   getRowBaseHeight: () => number;
+  getShowColumnHeaders?: () => boolean;
+  getShowRowHeaders?: () => boolean;
   onEditStateChange?: (editing: {
     active: boolean;
     coord: CellCoord;
@@ -43,6 +45,8 @@ const ROW_HEADER_WIDTH = 44;
 const COL_HEADER_HEIGHT = 28;
 const OVERSCAN_ROWS = 5;
 const OVERSCAN_COLS = 2;
+
+let gridLabelCounter = 0;
 
 export class VirtualGrid extends Component {
   private viewportEl: HTMLElement;
@@ -102,12 +106,19 @@ export class VirtualGrid extends Component {
   ) {
     super();
 
+    const labelId = `os-grid-label-${++gridLabelCounter}`;
+    this.containerEl.createSpan({
+      cls: "os-sr-only",
+      text: "Spreadsheet grid",
+      attr: { id: labelId },
+    });
+
     this.viewportEl = this.containerEl.createDiv({
       cls: "os-grid-viewport",
       attr: {
         tabindex: "0",
         role: "region",
-        "aria-label": "Spreadsheet grid",
+        "aria-labelledby": labelId,
       },
     });
 
@@ -284,10 +295,20 @@ export class VirtualGrid extends Component {
     this.viewportEl.focus({ preventScroll: true });
   }
 
+  private getRowHeaderWidth(): number {
+    return this.callbacks.getShowRowHeaders?.() === false ? 0 : ROW_HEADER_WIDTH;
+  }
+
+  private getColHeaderHeight(): number {
+    return this.callbacks.getShowColumnHeaders?.() === false ? 0 : COL_HEADER_HEIGHT;
+  }
+
   scrollCellIntoView(coord: CellCoord): void {
     const sheet = this.store.getActiveSheet();
     const frozenRows = sheet.frozenRows ?? 0;
     const frozenCols = sheet.frozenCols ?? 0;
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
 
     const x = this.getColLeft(coord.col);
     const w = this.getColWidth(coord.col);
@@ -297,8 +318,8 @@ export class VirtualGrid extends Component {
     const frozenW = frozenCols > 0 ? this.getColLeft(frozenCols) : 0;
     const frozenH = frozenRows > 0 ? this.getRowTop(frozenRows) : 0;
 
-    const viewW = this.viewportEl.clientWidth - ROW_HEADER_WIDTH;
-    const viewH = this.viewportEl.clientHeight - COL_HEADER_HEIGHT;
+    const viewW = this.viewportEl.clientWidth - rowHdrW;
+    const viewH = this.viewportEl.clientHeight - colHdrH;
 
     if (coord.col >= frozenCols) {
       if (x < this.viewportEl.scrollLeft + frozenW) {
@@ -956,8 +977,8 @@ export class VirtualGrid extends Component {
     this.totalHeight = y;
 
     this.sizerEl.setCssProps({
-      "--os-total-w": `${this.totalWidth + ROW_HEADER_WIDTH}px`,
-      "--os-total-h": `${this.totalHeight + COL_HEADER_HEIGHT}px`,
+      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth()}px`,
+      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight()}px`,
     });
   }
 
@@ -999,8 +1020,10 @@ export class VirtualGrid extends Component {
     const sheet = this.store.getActiveSheet();
     const scrollTop = this.viewportEl.scrollTop;
     const scrollLeft = this.viewportEl.scrollLeft;
-    const viewW = Math.max(320, this.viewportEl.clientWidth - ROW_HEADER_WIDTH);
-    const viewH = Math.max(200, this.viewportEl.clientHeight - COL_HEADER_HEIGHT);
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
+    const viewW = Math.max(320, this.viewportEl.clientWidth - rowHdrW);
+    const viewH = Math.max(200, this.viewportEl.clientHeight - colHdrH);
 
     const frozenRows = Math.min(sheet.frozenRows ?? 0, sheet.rowCount);
     const frozenCols = Math.min(sheet.frozenCols ?? 0, sheet.colCount);
@@ -1043,8 +1066,16 @@ export class VirtualGrid extends Component {
       "--os-x": `${scrollLeft}px`,
     });
 
-    this.renderColHeaders(visibleCols, frozenCols, scrollLeft);
-    this.renderRowHeaders(visibleRows, frozenRows, scrollTop);
+    this.cornerEl.toggleClass("os-hidden", rowHdrW === 0 || colHdrH === 0);
+    this.colHeadersEl.toggleClass("os-hidden", colHdrH === 0);
+    this.rowHeadersEl.toggleClass("os-hidden", rowHdrW === 0);
+
+    if (colHdrH > 0) {
+      this.renderColHeaders(visibleCols, frozenCols, scrollLeft, rowHdrW);
+    }
+    if (rowHdrW > 0) {
+      this.renderRowHeaders(visibleRows, frozenRows, scrollTop, colHdrH);
+    }
     this.renderCells(
       sheet,
       visibleRows,
@@ -1053,6 +1084,8 @@ export class VirtualGrid extends Component {
       frozenCols,
       scrollTop,
       scrollLeft,
+      rowHdrW,
+      colHdrH,
       forceContent,
     );
 
@@ -1067,6 +1100,7 @@ export class VirtualGrid extends Component {
     visibleCols: number[],
     frozenCols: number,
     scrollLeft: number,
+    rowHdrW: number,
   ): void {
     const keep = new Set(visibleCols);
     for (const [col, el] of this.renderedColHeaders) {
@@ -1094,7 +1128,7 @@ export class VirtualGrid extends Component {
         this.renderedColHeaders.set(col, el);
       }
       const isFrozen = col < frozenCols;
-      const x = ROW_HEADER_WIDTH + this.getColLeft(col) + (isFrozen ? scrollLeft : 0);
+      const x = rowHdrW + this.getColLeft(col) + (isFrozen ? scrollLeft : 0);
       el.toggleClass("os-is-frozen-col", isFrozen);
       el.setCssProps({
         "--os-x": `${x}px`,
@@ -1107,6 +1141,7 @@ export class VirtualGrid extends Component {
     visibleRows: number[],
     frozenRows: number,
     scrollTop: number,
+    colHdrH: number,
   ): void {
     const keep = new Set(visibleRows);
     for (const [row, el] of this.renderedRowHeaders) {
@@ -1130,7 +1165,7 @@ export class VirtualGrid extends Component {
         this.renderedRowHeaders.set(row, el);
       }
       const isFrozen = row < frozenRows;
-      const y = COL_HEADER_HEIGHT + this.getRowTop(row) + (isFrozen ? scrollTop : 0);
+      const y = colHdrH + this.getRowTop(row) + (isFrozen ? scrollTop : 0);
       el.toggleClass("os-is-frozen-row", isFrozen);
       el.setCssProps({
         "--os-y": `${y}px`,
@@ -1147,6 +1182,8 @@ export class VirtualGrid extends Component {
     frozenCols: number,
     scrollTop: number,
     scrollLeft: number,
+    rowHdrW: number,
+    colHdrH: number,
     forceContent: boolean,
   ): void {
     const keep = new Set<string>();
@@ -1169,14 +1206,14 @@ export class VirtualGrid extends Component {
     for (const r of visibleRows) {
       const isFrozenRow = r < frozenRows;
       const isFrozenRowEdge = frozenRows > 0 && r === frozenRows - 1;
-      const y = COL_HEADER_HEIGHT + this.getRowTop(r) + (isFrozenRow ? scrollTop : 0);
+      const y = colHdrH + this.getRowTop(r) + (isFrozenRow ? scrollTop : 0);
       const h = this.getRowHeight(r);
 
       for (const c of visibleCols) {
         const key = `${r},${c}`;
         const isFrozenCol = c < frozenCols;
         const isFrozenColEdge = frozenCols > 0 && c === frozenCols - 1;
-        const x = ROW_HEADER_WIDTH + this.getColLeft(c) + (isFrozenCol ? scrollLeft : 0);
+        const x = rowHdrW + this.getColLeft(c) + (isFrozenCol ? scrollLeft : 0);
         const w = this.getColWidth(c);
 
         let el = this.renderedCells.get(key);
@@ -1287,9 +1324,11 @@ export class VirtualGrid extends Component {
   private updateSelectionOverlay(): void {
     const active = this.store.getActiveCell();
     const sel = this.store.getSelection();
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
 
-    const ax = ROW_HEADER_WIDTH + this.getColLeft(active.col);
-    const ay = COL_HEADER_HEIGHT + this.getRowTop(active.row);
+    const ax = rowHdrW + this.getColLeft(active.col);
+    const ay = colHdrH + this.getRowTop(active.row);
     const aw = this.getColWidth(active.col);
     const ah = this.getRowHeight(active.row);
 
@@ -1304,8 +1343,8 @@ export class VirtualGrid extends Component {
       sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
     this.selectionEl.toggleClass("os-hidden", !isMulti);
     if (isMulti) {
-      const sx = ROW_HEADER_WIDTH + this.getColLeft(sel.start.col);
-      const sy = COL_HEADER_HEIGHT + this.getRowTop(sel.start.row);
+      const sx = rowHdrW + this.getColLeft(sel.start.col);
+      const sy = colHdrH + this.getRowTop(sel.start.row);
       const sw =
         this.getColLeft(sel.end.col) +
         this.getColWidth(sel.end.col) -
@@ -1330,8 +1369,8 @@ export class VirtualGrid extends Component {
       return;
     }
     const tgt = normalizeRange(this.dragFillTarget);
-    const x = ROW_HEADER_WIDTH + this.getColLeft(tgt.start.col);
-    const y = COL_HEADER_HEIGHT + this.getRowTop(tgt.start.row);
+    const x = this.getRowHeaderWidth() + this.getColLeft(tgt.start.col);
+    const y = this.getColHeaderHeight() + this.getRowTop(tgt.start.row);
     const w =
       this.getColLeft(tgt.end.col) +
       this.getColWidth(tgt.end.col) -
@@ -1351,8 +1390,8 @@ export class VirtualGrid extends Component {
   }
 
   private positionEditor(coord: CellCoord): void {
-    const x = ROW_HEADER_WIDTH + this.getColLeft(coord.col);
-    const y = COL_HEADER_HEIGHT + this.getRowTop(coord.row);
+    const x = this.getRowHeaderWidth() + this.getColLeft(coord.col);
+    const y = this.getColHeaderHeight() + this.getRowTop(coord.row);
     const w = Math.max(this.getColWidth(coord.col), 100);
     const h = this.getRowHeight(coord.row);
 
@@ -1367,8 +1406,8 @@ export class VirtualGrid extends Component {
   private coordFromClientPoint(clientX: number, clientY: number): CellCoord | null {
     const rect = this.viewportEl.getBoundingClientRect();
     const sheet = this.store.getActiveSheet();
-    const contentX = clientX - rect.left + this.viewportEl.scrollLeft - ROW_HEADER_WIDTH;
-    const contentY = clientY - rect.top + this.viewportEl.scrollTop - COL_HEADER_HEIGHT;
+    const contentX = clientX - rect.left + this.viewportEl.scrollLeft - this.getRowHeaderWidth();
+    const contentY = clientY - rect.top + this.viewportEl.scrollTop - this.getColHeaderHeight();
 
     const col = clamp(
       lowerBound(this.colOffsets, Math.max(0, contentX)),

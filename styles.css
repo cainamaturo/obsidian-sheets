@@ -2,21 +2,48 @@
  * Uses only Obsidian CSS variables so Light mode, Dark mode, and community themes adapt automatically.
  */
 
+.workspace-leaf-content[data-type="sheets-view"] > .view-content,
 .os-view-content {
   padding: 0;
+  margin: 0;
   overflow: hidden;
+}
+
+.os-sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 .os-sheet-root {
   --os-border: var(--table-border-color, var(--background-modifier-border));
   --os-border-strong: var(--background-modifier-border-hover);
-  --os-header-bg: var(--table-header-background, var(--background-secondary));
-  --os-header-hover: var(--table-header-background-hover, var(--background-modifier-hover));
-  --os-cell-bg: var(--table-background, var(--background-primary));
+  /* Always layer opaque surfaces underneath theme table tokens (default Obsidian sets them transparent). */
+  --os-header-bg: linear-gradient(
+      var(--table-header-background, transparent),
+      var(--table-header-background, transparent)
+    ),
+    var(--background-secondary);
+  --os-header-hover: linear-gradient(
+      var(--background-modifier-hover),
+      var(--background-modifier-hover)
+    ),
+    var(--background-secondary);
+  --os-cell-bg: var(--background-primary);
   --os-stripe-bg: var(--table-column-alt-background, var(--background-primary-alt));
   --os-accent: var(--interactive-accent);
   --os-accent-tint: rgba(var(--interactive-accent-rgb), 0.12);
-  --os-header-accent: rgba(var(--interactive-accent-rgb), 0.16);
+  --os-header-accent: linear-gradient(
+      rgba(var(--interactive-accent-rgb), 0.16),
+      rgba(var(--interactive-accent-rgb), 0.16)
+    ),
+    var(--background-secondary);
   --os-target-size: 26px;
 
   display: flex;
@@ -27,6 +54,16 @@
   color: var(--text-normal);
   font-family: var(--font-interface);
   container: os-sheet / inline-size;
+}
+
+.os-hide-toolbar .os-toolbar-host,
+.os-hide-formula-bar .os-formula-host,
+.os-hide-tabs .os-tabs-host,
+.os-hide-summary .os-status-summary,
+.os-hide-add-btns .os-add-col-btn,
+.os-hide-add-btns .os-add-row-btn,
+.os-hide-mobile-bar .os-mobile-host {
+  display: none;
 }
 
 @media (pointer: coarse) {
@@ -97,9 +134,22 @@
 }
 
 .os-tb-format-btn {
-  font-size: var(--font-ui-smaller);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--size-2-1);
+  font-size: var(--font-ui-small);
   font-weight: var(--font-medium);
+  line-height: 1;
   padding-inline: var(--size-4-2);
+}
+
+.os-tb-format-label,
+.os-tb-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
 }
 
 .os-tb-divider {
@@ -624,7 +674,7 @@
   inline-size: 44px;
   block-size: 28px;
   transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
-  background-color: var(--os-header-bg);
+  background: var(--os-header-bg);
   border-inline-end: 1px solid var(--os-border);
   border-block-end: 1px solid var(--os-border);
   z-index: 30;
@@ -632,7 +682,7 @@
 }
 
 .os-corner:hover {
-  background-color: var(--os-header-hover);
+  background: var(--os-header-hover);
 }
 
 .os-col-headers {
@@ -657,7 +707,7 @@
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-medium);
   color: var(--text-muted);
-  background-color: var(--os-header-bg);
+  background: var(--os-header-bg);
   border-inline-end: 1px solid var(--os-border);
   border-block-end: 1px solid var(--os-border);
   cursor: pointer;
@@ -668,12 +718,12 @@
 }
 
 .os-col-header:hover {
-  background-color: var(--os-header-hover);
+  background: var(--os-header-hover);
   color: var(--text-normal);
 }
 
 .os-col-header.os-header-active {
-  background-color: var(--os-header-accent);
+  background: var(--os-header-accent);
   color: var(--text-normal);
   font-weight: var(--font-semibold);
 }
@@ -714,7 +764,7 @@
   font-size: var(--font-ui-smaller);
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
-  background-color: var(--os-header-bg);
+  background: var(--os-header-bg);
   border-inline-end: 1px solid var(--os-border);
   border-block-end: 1px solid var(--os-border);
   cursor: pointer;
@@ -725,12 +775,12 @@
 }
 
 .os-row-header:hover {
-  background-color: var(--os-header-hover);
+  background: var(--os-header-hover);
   color: var(--text-normal);
 }
 
 .os-row-header.os-header-active {
-  background-color: var(--os-header-accent);
+  background: var(--os-header-accent);
   color: var(--text-normal);
   font-weight: var(--font-semibold);
 }
@@ -792,7 +842,7 @@
 
 .os-cell.os-is-frozen-row {
   z-index: 8;
-  background-color: var(--os-header-bg);
+  background: var(--os-header-bg);
 }
 
 .os-cell.os-is-frozen-col {
@@ -871,16 +921,16 @@
   text-decoration: underline;
 }
 
-/* Theme-adaptive semantic colors (using Obsidian palette tokens) */
-.os-cell.os-bg-red { background-color: rgba(var(--color-red-rgb), 0.16); }
-.os-cell.os-bg-orange { background-color: rgba(var(--color-orange-rgb), 0.16); }
-.os-cell.os-bg-yellow { background-color: rgba(var(--color-yellow-rgb), 0.18); }
-.os-cell.os-bg-green { background-color: rgba(var(--color-green-rgb), 0.16); }
-.os-cell.os-bg-cyan { background-color: rgba(var(--color-cyan-rgb), 0.16); }
-.os-cell.os-bg-blue { background-color: rgba(var(--color-blue-rgb), 0.16); }
-.os-cell.os-bg-purple { background-color: rgba(var(--color-purple-rgb), 0.16); }
-.os-cell.os-bg-pink { background-color: rgba(var(--color-pink-rgb), 0.16); }
-.os-cell.os-bg-muted { background-color: var(--background-secondary-alt); }
+/* Theme-adaptive semantic colors (layered over opaque cell base so frozen rows never bleed through) */
+.os-cell.os-bg-red { background: linear-gradient(rgba(var(--color-red-rgb), 0.16), rgba(var(--color-red-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-orange { background: linear-gradient(rgba(var(--color-orange-rgb), 0.16), rgba(var(--color-orange-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-yellow { background: linear-gradient(rgba(var(--color-yellow-rgb), 0.18), rgba(var(--color-yellow-rgb), 0.18)), var(--os-cell-bg); }
+.os-cell.os-bg-green { background: linear-gradient(rgba(var(--color-green-rgb), 0.16), rgba(var(--color-green-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-cyan { background: linear-gradient(rgba(var(--color-cyan-rgb), 0.16), rgba(var(--color-cyan-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-blue { background: linear-gradient(rgba(var(--color-blue-rgb), 0.16), rgba(var(--color-blue-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-purple { background: linear-gradient(rgba(var(--color-purple-rgb), 0.16), rgba(var(--color-purple-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-pink { background: linear-gradient(rgba(var(--color-pink-rgb), 0.16), rgba(var(--color-pink-rgb), 0.16)), var(--os-cell-bg); }
+.os-cell.os-bg-muted { background: var(--background-secondary-alt); }
 
 .os-cell.os-fg-red { color: var(--color-red); }
 .os-cell.os-fg-orange { color: var(--color-orange); }

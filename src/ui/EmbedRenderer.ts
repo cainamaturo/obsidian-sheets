@@ -146,12 +146,18 @@ async function renderSheetEmbedInto(
   const endCol = Math.min(rawEndCol, startCol + MAX_EMBED_COLS - 1);
   const truncatedRows = rawEndRow > endRow;
 
+  const wrapLabelId = `os-embed-label-${Math.random().toString(36).slice(2, 8)}`;
+  containerEl.createSpan({
+    cls: "os-sr-only",
+    text: `${file.basename} ${sheet.name} preview`,
+    attr: { id: wrapLabelId },
+  });
   const wrapEl = containerEl.createDiv({
     cls: "os-embed-table-wrap",
     attr: {
       tabindex: "0",
       role: "region",
-      "aria-label": `${file.basename} ${sheet.name} preview`,
+      "aria-labelledby": wrapLabelId,
     },
   });
 

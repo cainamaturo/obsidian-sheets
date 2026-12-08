@@ -46,9 +46,15 @@ export class MobileBar extends Component {
     private readonly callbacks: MobileBarCallbacks,
   ) {
     super();
+    const labelId = `os-mobile-label-${Math.random().toString(36).slice(2, 8)}`;
+    containerEl.createSpan({
+      cls: "os-sr-only",
+      text: "Mobile spreadsheet actions",
+      attr: { id: labelId },
+    });
     this.barEl = containerEl.createDiv({
       cls: "os-mobile-bar",
-      attr: { role: "toolbar", "aria-label": "Mobile spreadsheet actions" },
+      attr: { role: "toolbar", "aria-labelledby": labelId },
     });
     this.browseRowEl = this.barEl.createDiv({ cls: "os-mobile-row" });
     this.editRowEl = this.barEl.createDiv({ cls: "os-mobile-edit-row os-hidden" });

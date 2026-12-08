@@ -272,10 +272,15 @@ export class SheetView extends TextFileView {
   private applyDisplayClasses(): void {
     if (!this.rootEl) return;
     const s = this.plugin.settings;
+    this.rootEl.toggleClass("os-hide-toolbar", !s.showToolbar);
+    this.rootEl.toggleClass("os-hide-formula-bar", !s.showFormulaBar);
+    this.rootEl.toggleClass("os-hide-tabs", !s.showSheetTabs);
+    this.rootEl.toggleClass("os-hide-summary", !s.showStatusSummary);
     this.rootEl.toggleClass("os-no-gridlines", !s.showGridlines);
+    this.rootEl.toggleClass("os-hide-add-btns", !s.showAddButtons);
+    this.rootEl.toggleClass("os-hide-mobile-bar", !s.showMobileBar);
     this.rootEl.toggleClass("os-striped", s.stripedRows);
     this.rootEl.toggleClass("os-compact", s.rowDensity === "compact");
-    this.rootEl.toggleClass("os-hide-formula-bar", !s.showFormulaBar);
   }
 
   private mountUI(): void {
@@ -295,6 +300,8 @@ export class SheetView extends TextFileView {
       getSourcePath: () => this.file?.path ?? "",
       getRowBaseHeight: () =>
         this.plugin.settings.rowDensity === "compact" ? 26 : 32,
+      getShowColumnHeaders: () => this.plugin.settings.showColumnHeaders,
+      getShowRowHeaders: () => this.plugin.settings.showRowHeaders,
       onEditStateChange: (editing) => {
         this.formulaBar?.onGridEditStateChange(editing);
         this.mobileBar?.onEditStateChange(editing.active);

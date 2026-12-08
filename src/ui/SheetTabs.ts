@@ -22,9 +22,15 @@ export class SheetTabs extends Component {
   ) {
     super();
     this.barEl = containerEl.createDiv({ cls: "os-bottom-bar" });
+    const listLabelId = `os-tabs-label-${Math.random().toString(36).slice(2, 8)}`;
+    this.barEl.createSpan({
+      cls: "os-sr-only",
+      text: "Workbook sheets",
+      attr: { id: listLabelId },
+    });
     this.tabsScrollEl = this.barEl.createDiv({
       cls: "os-tabs-list",
-      attr: { role: "tablist", "aria-label": "Workbook sheets" },
+      attr: { role: "tablist", "aria-labelledby": listLabelId },
     });
 
     const addBtn = this.barEl.createEl("button", {

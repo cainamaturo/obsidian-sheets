@@ -37,9 +37,15 @@ export class SheetToolbar extends Component {
     private readonly callbacks: ToolbarCallbacks,
   ) {
     super();
+    const labelId = `os-toolbar-label-${Math.random().toString(36).slice(2, 8)}`;
+    containerEl.createSpan({
+      cls: "os-sr-only",
+      text: "Spreadsheet formatting",
+      attr: { id: labelId },
+    });
     this.barEl = containerEl.createDiv({
       cls: "os-toolbar",
-      attr: { role: "toolbar", "aria-label": "Spreadsheet formatting" },
+      attr: { role: "toolbar", "aria-labelledby": labelId },
     });
   }
 
