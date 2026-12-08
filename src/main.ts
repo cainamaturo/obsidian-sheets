@@ -9,12 +9,18 @@ import {
   WorkspaceLeaf,
   normalizePath,
 } from "obsidian";
+import {
+  setActiveLocale,
+  setCustomLocaleOverrides,
+  t,
+} from "./i18n/index";
 import { markdownToSheet } from "./io/markdown";
 import { createEmptyWorkbook, serializeWorkbook } from "./model/document";
 import {
   DEFAULT_SETTINGS,
   SheetsSettingTab,
   resolveEffectiveCurrency,
+  resolveEffectiveLocale,
   settingsToFormatOptions,
   type SheetsSettings,
 } from "./settings";
@@ -31,6 +37,7 @@ export default class SheetsPlugin extends Plugin {
 
   override async onload(): Promise<void> {
     await this.loadSettings();
+    await this.syncLocale();
 
     this.registerView(
       VIEW_TYPE_SHEET,
@@ -40,12 +47,10 @@ export default class SheetsPlugin extends Plugin {
     try {
       this.registerExtensions(["sheet"], VIEW_TYPE_SHEET);
     } catch {
-      new Notice(
-        "The .sheet file extension is already registered by another plugin.",
-      );
+      new Notice(t("ntc.extTaken"));
     }
 
-    this.addRibbonIcon("table", "Create new spreadsheet", () => {
+    this.addRibbonIcon("table", t("cmd.new"), () => {
       void this.createNewSheet();
     });
 
@@ -54,7 +59,7 @@ export default class SheetsPlugin extends Plugin {
         if (!(file instanceof TFolder)) return;
         menu.addItem((item) => {
           item
-            .setTitle("New spreadsheet")
+            .setTitle(t("cmd.newFolder"))
             .setIcon("table")
             .onClick(() => {
               void this.createNewSheet(file.path);
@@ -65,7 +70,7 @@ export default class SheetsPlugin extends Plugin {
 
     this.addCommand({
       id: "create-sheet",
-      name: "Create new spreadsheet",
+      name: t("cmd.new"),
       callback: () => {
         void this.createNewSheet();
       },
@@ -73,7 +78,7 @@ export default class SheetsPlugin extends Plugin {
 
     this.addCommand({
       id: "create-sheet-from-template",
-      name: "Create spreadsheet from template",
+      name: t("cmd.fromTpl"),
       callback: () => {
         new TemplatePickerModal(this.app, (tpl) => {
           const wb = tpl.build({
@@ -90,7 +95,7 @@ export default class SheetsPlugin extends Plugin {
 
     this.addCommand({
       id: "export-markdown",
-      name: "Export active spreadsheet to Markdown",
+      name: t("cmd.expMd"),
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(SheetView);
         if (!view || !view.getStore()) return false;
@@ -103,7 +108,7 @@ export default class SheetsPlugin extends Plugin {
 
     this.addCommand({
       id: "export-csv",
-      name: "Export active spreadsheet to CSV",
+      name: t("cmd.expCsv"),
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(SheetView);
         if (!view || !view.getStore()) return false;
@@ -116,7 +121,7 @@ export default class SheetsPlugin extends Plugin {
 
     this.addCommand({
       id: "convert-markdown-table",
-      name: "Convert Markdown table to spreadsheet",
+      name: t("cmd.convMd"),
       editorCheckCallback: (
         checking: boolean,
         editor: Editor,
@@ -190,11 +195,34 @@ export default class SheetsPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+    await this.syncLocale();
     this.app.workspace.iterateAllLeaves((leaf) => {
       if (leaf.view instanceof SheetView) {
         leaf.view.onSettingsChanged();
       }
     });
+  }
+
+  private async syncLocale(): Promise<void> {
+    const loc = resolveEffectiveLocale(this.settings);
+    setActiveLocale(loc);
+    setCustomLocaleOverrides(null);
+
+    // Optional user override file at <configDir>/plugins/sheets/locales/<lang>.json
+    try {
+      const overridePath = normalizePath(
+        `${this.app.vault.configDir}/plugins/${this.manifest.id}/locales/${loc}.json`,
+      );
+      if (await this.app.vault.adapter.exists(overridePath)) {
+        const raw = await this.app.vault.adapter.read(overridePath);
+        const parsed: unknown = JSON.parse(raw);
+        if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+          setCustomLocaleOverrides(parsed as Record<string, string>);
+        }
+      }
+    } catch {
+      // Ignore missing or invalid custom override files
+    }
   }
 
   async createNewSheet(folderPath?: string): Promise<void> {

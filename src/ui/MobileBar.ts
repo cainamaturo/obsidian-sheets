@@ -1,4 +1,7 @@
 import { Component, Menu, setIcon } from "obsidian";
+import { getLocalizedFunctionName } from "../i18n/formulaAliases";
+import { getActiveLocale, t } from "../i18n/index";
+import { getLocaleMeta } from "../i18n/localeMeta";
 import type { WorkbookStore } from "../state/store";
 import {
   insertAutoSum,
@@ -12,22 +15,8 @@ export interface MobileBarCallbacks {
   getDefaultCurrency: () => string;
   getDefaultDecimals: () => number;
   onCopyMarkdown: () => void;
+  isLocalizedFormulas?: () => boolean;
 }
-
-const FORMULA_KEYS = [
-  "=",
-  "SUM(",
-  "AVERAGE(",
-  "(",
-  ")",
-  ":",
-  ",",
-  "+",
-  "-",
-  "*",
-  "/",
-  "$",
-];
 
 /**
  * Touch-first bottom action bar shown on Obsidian Mobile and coarse-pointer devices.
@@ -49,7 +38,7 @@ export class MobileBar extends Component {
     const labelId = `os-mobile-label-${Math.random().toString(36).slice(2, 8)}`;
     containerEl.createSpan({
       cls: "os-sr-only",
-      text: "Mobile spreadsheet actions",
+      text: t("bar.mobAria"),
       attr: { id: labelId },
     });
     this.barEl = containerEl.createDiv({
@@ -71,21 +60,25 @@ export class MobileBar extends Component {
   }
 
   private buildBrowseRow(): void {
-    this.makeBtn(this.browseRowEl, "pencil", "Edit", () => {
+    const loc = getActiveLocale();
+    const localized = this.callbacks.isLocalizedFormulas?.() ?? false;
+    const sumLabel = getLocalizedFunctionName("SUM", loc, localized);
+
+    this.makeBtn(this.browseRowEl, "pencil", t("bar.mobEdit"), () => {
       this.grid.startEdit();
     });
-    this.makeBtn(this.browseRowEl, "sigma", "SUM", () => {
-      insertAutoSum(this.store, this.grid);
+    this.makeBtn(this.browseRowEl, "sigma", sumLabel, () => {
+      insertAutoSum(this.store, this.grid, localized);
     });
-    this.makeBtn(this.browseRowEl, "list-plus", "Row", () => {
+    this.makeBtn(this.browseRowEl, "list-plus", t("bar.mobRow"), () => {
       const active = this.store.getActiveCell();
       this.store.insertRows(active.row + 1, 1);
       this.store.setSelection({ row: active.row + 1, col: active.col });
     });
-    this.makeBtn(this.browseRowEl, "palette", "Style", (evt) => {
+    this.makeBtn(this.browseRowEl, "palette", t("bar.mobStyle"), (evt) => {
       this.openMobileStyleMenu(evt);
     });
-    this.makeBtn(this.browseRowEl, "ellipsis", "More", (evt) => {
+    this.makeBtn(this.browseRowEl, "ellipsis", t("bar.mobMore"), (evt) => {
       openCellContextMenu(
         evt,
         this.store,
@@ -97,17 +90,37 @@ export class MobileBar extends Component {
   }
 
   private buildEditRow(): void {
+    const loc = getActiveLocale();
+    const localized = this.callbacks.isLocalizedFormulas?.() ?? false;
+    const sumFn = getLocalizedFunctionName("SUM", loc, localized);
+    const avgFn = getLocalizedFunctionName("AVERAGE", loc, localized);
+    const argSep = localized ? getLocaleMeta(loc).argSep : ",";
+
+    const formulaKeys = [
+      "=",
+      `${sumFn}(`,
+      `${avgFn}(`,
+      "(",
+      ")",
+      ":",
+      argSep,
+      "+",
+      "-",
+      "*",
+      "/",
+      "$",
+    ];
+
     const keysEl = this.editRowEl.createDiv({ cls: "os-mobile-keys" });
-    for (const token of FORMULA_KEYS) {
+    for (const token of formulaKeys) {
       const chip = keysEl.createEl("button", {
         cls: "os-mobile-key",
         text: token,
         attr: {
           type: "button",
-          "aria-label": `Insert ${token}`,
+          "aria-label": t("bar.mobIns", { token }),
         },
       });
-      // Prevent blur of active cell editor on touch tap
       this.registerDomEvent(chip, "pointerdown", (evt) => {
         evt.preventDefault();
       });
@@ -120,7 +133,7 @@ export class MobileBar extends Component {
 
     const cancelBtn = actionsEl.createEl("button", {
       cls: "clickable-icon os-mobile-btn",
-      attr: { type: "button", "aria-label": "Cancel edit" },
+      attr: { type: "button", "aria-label": t("bar.mobCancel") },
     });
     const cancelIcon = cancelBtn.createSpan({ attr: { "aria-hidden": "true" } });
     setIcon(cancelIcon, "x");
@@ -129,7 +142,7 @@ export class MobileBar extends Component {
 
     const doneBtn = actionsEl.createEl("button", {
       cls: "os-mobile-btn mod-cta",
-      attr: { type: "button", "aria-label": "Apply edit" },
+      attr: { type: "button", "aria-label": t("bar.mobApply") },
     });
     const doneIcon = doneBtn.createSpan({ attr: { "aria-hidden": "true" } });
     setIcon(doneIcon, "check");
@@ -160,7 +173,7 @@ export class MobileBar extends Component {
 
     menu.addItem((item) =>
       item
-        .setTitle("Bold")
+        .setTitle(t("tb.bold"))
         .setIcon("bold")
         .setChecked(Boolean(s?.bold))
         .onClick(() =>
@@ -172,7 +185,7 @@ export class MobileBar extends Component {
     );
     menu.addItem((item) =>
       item
-        .setTitle("Italic")
+        .setTitle(t("tb.italic"))
         .setIcon("italic")
         .setChecked(Boolean(s?.italic))
         .onClick(() =>
@@ -185,7 +198,7 @@ export class MobileBar extends Component {
     menu.addSeparator();
     menu.addItem((item) =>
       item
-        .setTitle("Number format...")
+        .setTitle(t("tb.numFmt"))
         .setIcon("hash")
         .onClick(() =>
           openFormatMenu(
@@ -198,7 +211,7 @@ export class MobileBar extends Component {
     );
     menu.addItem((item) =>
       item
-        .setTitle("Background color...")
+        .setTitle(t("tb.bg"))
         .setIcon("palette")
         .onClick(() => openColorMenu(evt, this.store)),
     );

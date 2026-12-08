@@ -167,9 +167,9 @@ export function tokenizeFormula(input: string): {
       tokens.push({ type: "rparen", value: ")", start, end: i });
       continue;
     }
-    if (ch === ",") {
+    if (ch === "," || ch === ";") {
       i++;
-      tokens.push({ type: "comma", value: ",", start, end: i });
+      tokens.push({ type: "comma", value: ch, start, end: i });
       continue;
     }
     if (ch === ":") {
@@ -236,14 +236,19 @@ function isDigit(ch: string): boolean {
   return code >= 48 && code <= 57;
 }
 
+const UNICODE_LETTER_RE = /\p{L}/u;
+
 function isIdentStart(ch: string): boolean {
   const code = ch.charCodeAt(0);
-  return (
+  if (
     (code >= 65 && code <= 90) ||
     (code >= 97 && code <= 122) ||
     ch === "_" ||
     ch === "$"
-  );
+  ) {
+    return true;
+  }
+  return code > 127 && UNICODE_LETTER_RE.test(ch);
 }
 
 function isIdentPart(ch: string): boolean {

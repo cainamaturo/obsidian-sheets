@@ -40,6 +40,7 @@ export default defineConfig([
       "src/formula/**/*.ts",
       "src/format/**/*.ts",
       "src/io/**/*.ts",
+      "src/i18n/**/*.ts",
       "src/history/**/*.ts",
       "src/state/**/*.ts",
     ],

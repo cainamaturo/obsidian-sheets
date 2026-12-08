@@ -6,6 +6,9 @@ import {
   type FormatOptions,
 } from "../format/formatter";
 import { extractFormulaReferences } from "../formula/refs";
+import { canonicalizeFormula, localizeFormula } from "../i18n/formulaAliases";
+import { getActiveLocale, t } from "../i18n/index";
+import { getLocaleMeta } from "../i18n/localeMeta";
 import { parseTsv, serializeTsv } from "../io/tsv";
 import { colIndexToLabel, coordToAddress, normalizeRange } from "../model/address";
 import {
@@ -31,6 +34,7 @@ export interface GridCallbacks {
   getRowBaseHeight: () => number;
   getShowColumnHeaders?: () => boolean;
   getShowRowHeaders?: () => boolean;
+  isLocalizedFormulas?: () => boolean;
   onEditStateChange?: (editing: {
     active: boolean;
     coord: CellCoord;
@@ -139,7 +143,7 @@ export class VirtualGrid extends Component {
     const labelId = `os-grid-label-${++gridLabelCounter}`;
     this.containerEl.createSpan({
       cls: "os-sr-only",
-      text: "Spreadsheet grid",
+      text: t("bar.gridAria"),
       attr: { id: labelId },
     });
 
@@ -182,7 +186,7 @@ export class VirtualGrid extends Component {
       cls: "clickable-icon os-add-col-btn",
       attr: {
         type: "button",
-        "aria-label": "Add column",
+        "aria-label": t("bar.addCol"),
         "data-tooltip-position": "bottom",
       },
     });
@@ -193,7 +197,7 @@ export class VirtualGrid extends Component {
       cls: "clickable-icon os-add-row-btn",
       attr: {
         type: "button",
-        "aria-label": "Add row",
+        "aria-label": t("bar.addRow"),
         "data-tooltip-position": "right",
       },
     });
@@ -204,7 +208,7 @@ export class VirtualGrid extends Component {
       cls: "os-corner",
       attr: {
         role: "button",
-        "aria-label": "Select all cells",
+        "aria-label": t("bar.selAll"),
       },
     });
 
@@ -212,7 +216,7 @@ export class VirtualGrid extends Component {
       type: "text",
       cls: "os-cell-editor os-hidden",
       attr: {
-        "aria-label": "Cell value editor",
+        "aria-label": t("bar.cellEd"),
         autocomplete: "off",
         spellcheck: "false",
       },
@@ -284,13 +288,19 @@ export class VirtualGrid extends Component {
     }
   }
 
+  private getDisplayRawInput(row: number, col: number): string {
+    const raw = this.store.getRawInputText(row, col);
+    if (this.callbacks.isLocalizedFormulas?.() && raw.startsWith("=")) {
+      return localizeFormula(raw, getActiveLocale());
+    }
+    return raw;
+  }
+
   insertTextIntoEditor(snippet: string): void {
     if (!this.isEditing) {
-      const current = this.store.getRawInputText(
-        this.store.getActiveCell().row,
-        this.store.getActiveCell().col,
-      );
-      this.startEdit(this.store.getActiveCell(), current + snippet);
+      const active = this.store.getActiveCell();
+      const current = this.getDisplayRawInput(active.row, active.col);
+      this.startEdit(active, current + snippet);
       return;
     }
     const start = this.editorEl.selectionStart ?? this.editorEl.value.length;
@@ -311,14 +321,12 @@ export class VirtualGrid extends Component {
     this.store.setSelection(target);
     this.scrollCellIntoView(target);
 
-    const raw =
-      overrideText !== undefined
-        ? overrideText
-        : this.store.getRawInputText(target.row, target.col);
+    const displayOriginal = this.getDisplayRawInput(target.row, target.col);
+    const raw = overrideText !== undefined ? overrideText : displayOriginal;
 
     this.isEditing = true;
     this.editCoord = { ...target };
-    this.editOriginalValue = this.store.getRawInputText(target.row, target.col);
+    this.editOriginalValue = displayOriginal;
 
     this.positionEditor(target);
     this.editorEl.value = raw;
@@ -339,7 +347,14 @@ export class VirtualGrid extends Component {
     this.refHighlightsEl.empty();
 
     if (nextVal !== this.editOriginalValue) {
-      this.store.setCellRaw(coord.row, coord.col, nextVal);
+      const loc = getActiveLocale();
+      const canonical =
+        this.callbacks.isLocalizedFormulas?.() && nextVal.trimStart().startsWith("=")
+          ? canonicalizeFormula(nextVal, loc)
+          : nextVal;
+      this.store.setCellRaw(coord.row, coord.col, canonical, {
+        decimalSep: getLocaleMeta(loc).decimalSep,
+      });
     }
 
     this.notifyEditState();

@@ -1,5 +1,6 @@
 import { Component, setIcon } from "obsidian";
 import type { FormatOptions } from "../format/formatter";
+import { t } from "../i18n/index";
 import type { CellCoord } from "../model/types";
 import type { WorkbookStore } from "../state/store";
 import type { VirtualGrid } from "./VirtualGrid";
@@ -23,19 +24,19 @@ export class FindBar extends Component {
       type: "search",
       cls: "os-find-input",
       attr: {
-        placeholder: "Find in sheet...",
-        "aria-label": "Find in sheet",
+        placeholder: t("bar.findPh"),
+        "aria-label": t("bar.findAria"),
       },
     });
     this.countEl = this.barEl.createSpan({ cls: "os-find-count", text: "" });
 
-    const prevBtn = this.makeBtn("chevron-up", "Previous match", () =>
+    const prevBtn = this.makeBtn("chevron-up", t("bar.findPrev"), () =>
       this.step(-1),
     );
-    const nextBtn = this.makeBtn("chevron-down", "Next match", () =>
+    const nextBtn = this.makeBtn("chevron-down", t("bar.findNext"), () =>
       this.step(1),
     );
-    const closeBtn = this.makeBtn("x", "Close find bar", () => this.close());
+    const closeBtn = this.makeBtn("x", t("bar.findClose"), () => this.close());
     void prevBtn;
     void nextBtn;
     void closeBtn;
@@ -89,7 +90,7 @@ export class FindBar extends Component {
     this.matches = this.store.findMatches(query, this.getFormatOptions());
     if (this.matches.length === 0) {
       this.matchIdx = -1;
-      this.countEl.setText("0 matches");
+      this.countEl.setText(t("bar.findZero"));
       return;
     }
     this.matchIdx = 0;

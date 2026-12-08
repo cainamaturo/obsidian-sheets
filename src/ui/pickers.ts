@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
 import type { CustomCurrencyDef } from "../format/formatter";
+import { t, type TranslationKey } from "../i18n/index";
 import {
   BORDER_STYLES,
   HEX_COLOR_RE,
@@ -12,16 +13,16 @@ import {
 } from "../model/types";
 import type { BorderPreset, WorkbookStore } from "../state/store";
 
-export const SEMANTIC_COLOR_LABELS: Record<SemanticColor, string> = {
-  red: "Red",
-  orange: "Orange",
-  yellow: "Yellow",
-  green: "Green",
-  cyan: "Cyan",
-  blue: "Blue",
-  purple: "Purple",
-  pink: "Pink",
-  muted: "Muted",
+export const SEMANTIC_COLOR_KEYS: Record<SemanticColor, TranslationKey> = {
+  red: "clr.red",
+  orange: "clr.orange",
+  yellow: "clr.yellow",
+  green: "clr.green",
+  cyan: "clr.cyan",
+  blue: "clr.blue",
+  purple: "clr.purple",
+  pink: "clr.pink",
+  muted: "clr.muted",
 };
 
 export function colorValueToCssVar(color: ColorValue | undefined): string {
@@ -52,7 +53,7 @@ export function buildColorPickerContent(
         : "clickable-icon os-swatch os-swatch-reset",
     attr: {
       type: "button",
-      "aria-label": "Default color",
+      "aria-label": t("clr.default"),
       "aria-pressed": String(opts.currentColor === undefined),
     },
   });
@@ -72,7 +73,7 @@ export function buildColorPickerContent(
         : `clickable-icon os-swatch os-swatch-${color}`,
       attr: {
         type: "button",
-        "aria-label": SEMANTIC_COLOR_LABELS[color],
+        "aria-label": t(SEMANTIC_COLOR_KEYS[color]),
         "aria-pressed": String(selected),
       },
     });
@@ -132,7 +133,7 @@ export function buildColorPickerContent(
   const wheelInput = customRow.createEl("input", {
     type: "color",
     cls: "os-color-wheel",
-    attr: { "aria-label": "Custom color wheel" },
+    attr: { "aria-label": t("clr.wheel") },
   });
   wheelInput.value = initialHex;
 
@@ -140,7 +141,7 @@ export function buildColorPickerContent(
     type: "text",
     cls: "os-color-hex-input",
     attr: {
-      "aria-label": "Hex color",
+      "aria-label": t("clr.hex"),
       maxlength: "7",
       spellcheck: "false",
     },
@@ -175,31 +176,31 @@ export function buildColorPickerContent(
 
   const applyBtn = customRow.createEl("button", {
     cls: "os-custom-color-apply",
-    text: "Apply",
+    text: t("clr.apply"),
     attr: { type: "button" },
   });
   applyBtn.addEventListener("click", applyCustom);
 }
 
-const BORDER_PRESETS: Array<{ preset: BorderPreset; label: string; svgPath: string }> = [
-  { preset: "all", label: "All borders", svgPath: "M3 3h18v18H3zM3 12h18M12 3v18" },
-  { preset: "inner", label: "Inner borders", svgPath: "M3 12h18M12 3v18" },
-  { preset: "horizontal", label: "Horizontal borders", svgPath: "M3 12h18" },
-  { preset: "vertical", label: "Vertical borders", svgPath: "M12 3v18" },
-  { preset: "outer", label: "Outer borders", svgPath: "M3 3h18v18H3z" },
-  { preset: "left", label: "Left border", svgPath: "M3 3v18" },
-  { preset: "top", label: "Top border", svgPath: "M3 3h18" },
-  { preset: "right", label: "Right border", svgPath: "M21 3v18" },
-  { preset: "bottom", label: "Bottom border", svgPath: "M3 21h18" },
-  { preset: "clear", label: "Clear borders", svgPath: "M4 4l16 16M20 4L4 20" },
+const BORDER_PRESETS: Array<{ preset: BorderPreset; labelKey: TranslationKey; svgPath: string }> = [
+  { preset: "all", labelKey: "brd.all", svgPath: "M3 3h18v18H3zM3 12h18M12 3v18" },
+  { preset: "inner", labelKey: "brd.inner", svgPath: "M3 12h18M12 3v18" },
+  { preset: "horizontal", labelKey: "brd.horiz", svgPath: "M3 12h18" },
+  { preset: "vertical", labelKey: "brd.vert", svgPath: "M12 3v18" },
+  { preset: "outer", labelKey: "brd.outer", svgPath: "M3 3h18v18H3z" },
+  { preset: "left", labelKey: "brd.left", svgPath: "M3 3v18" },
+  { preset: "top", labelKey: "brd.top", svgPath: "M3 3h18" },
+  { preset: "right", labelKey: "brd.right", svgPath: "M21 3v18" },
+  { preset: "bottom", labelKey: "brd.bottom", svgPath: "M3 21h18" },
+  { preset: "clear", labelKey: "brd.clear", svgPath: "M4 4l16 16M20 4L4 20" },
 ];
 
-const BORDER_STYLE_LABELS: Record<BorderStyleKind, string> = {
-  thin: "Thin",
-  medium: "Medium",
-  dashed: "Dashed",
-  dotted: "Dotted",
-  double: "Double",
+const BORDER_STYLE_KEYS: Record<BorderStyleKind, TranslationKey> = {
+  thin: "brd.thin",
+  medium: "brd.medium",
+  dashed: "brd.dashed",
+  dotted: "brd.dotted",
+  double: "brd.double",
 };
 
 export function buildBorderPickerContent(
@@ -219,7 +220,7 @@ export function buildBorderPickerContent(
   for (const item of BORDER_PRESETS) {
     const btn = presetGrid.createEl("button", {
       cls: "clickable-icon os-border-preset-btn",
-      attr: { type: "button", "aria-label": item.label },
+      attr: { type: "button", "aria-label": t(item.labelKey) },
     });
     const svg = btn.createSvg("svg", {
       attr: {
@@ -266,7 +267,7 @@ export function buildBorderPickerContent(
         : "clickable-icon os-border-style-btn",
       attr: {
         type: "button",
-        "aria-label": BORDER_STYLE_LABELS[st],
+        "aria-label": t(BORDER_STYLE_KEYS[st]),
         "aria-pressed": String(active),
       },
     });
@@ -338,7 +339,7 @@ export function buildFontSizeMenuContent(
     });
   };
 
-  addItem("Default", undefined);
+  addItem(t("fmt.default"), undefined);
   panelEl.createDiv({ cls: "os-pop-divider" });
   for (const sz of FONT_SIZE_PRESETS) {
     addItem(`${sz} px`, sz);
@@ -388,12 +389,12 @@ export function buildFormatMenuContent(
     btn.addEventListener("click", onClick);
   };
 
-  addItem("Automatic", curType === "auto", () => setFmt(undefined));
-  addItem("Number", curType === "number", () =>
+  addItem(t("fmt.auto"), curType === "auto", () => setFmt(undefined));
+  addItem(t("fmt.num"), curType === "number", () =>
     setFmt({ type: "number", decimals: defaultDecimals }),
   );
   addItem(
-    `Currency (${defaultCurrency})`,
+    t("fmt.curr", { code: defaultCurrency }),
     curType === "currency" && (!curCurrency || curCurrency === defaultCurrency),
     () =>
       setFmt({
@@ -417,15 +418,15 @@ export function buildFormatMenuContent(
     );
   }
 
-  addItem("Percent", curType === "percent", () =>
+  addItem(t("fmt.pct"), curType === "percent", () =>
     setFmt({ type: "percent", decimals: 1 }),
   );
-  addItem("Date", curType === "date", () => setFmt({ type: "date" }));
-  addItem("Plain text", curType === "text", () => setFmt({ type: "text" }));
+  addItem(t("fmt.date"), curType === "date", () => setFmt({ type: "date" }));
+  addItem(t("fmt.text"), curType === "text", () => setFmt({ type: "text" }));
 
   panelEl.createDiv({ cls: "os-pop-divider" });
 
-  addItem("Increase decimal places", false, () => {
+  addItem(t("fmt.incDec"), false, () => {
     store.updateRangeStyle((s) => {
       const base = s?.format ?? { type: "number", decimals: defaultDecimals };
       const dec = Math.min(6, (base.decimals ?? defaultDecimals) + 1);
@@ -433,7 +434,7 @@ export function buildFormatMenuContent(
     });
     close();
   });
-  addItem("Decrease decimal places", false, () => {
+  addItem(t("fmt.decDec"), false, () => {
     store.updateRangeStyle((s) => {
       const base = s?.format ?? { type: "number", decimals: defaultDecimals };
       const dec = Math.max(0, (base.decimals ?? defaultDecimals) - 1);

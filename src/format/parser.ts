@@ -6,9 +6,15 @@ export interface ParsedCellInput {
   inferredFormat?: CellFormat;
 }
 
+export interface ParseInputOptions {
+  decimalSep?: "." | ",";
+}
+
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PERCENT_RE = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*%$/;
+const PERCENT_COMMA_RE = /^([+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\s*%$/;
 const PLAIN_NUMBER_RE = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+const PLAIN_COMMA_NUMBER_RE = /^[+-]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+,\d+)$/;
 
 interface CurrencyPattern {
   code: string;
@@ -41,7 +47,10 @@ const CURRENCY_PATTERNS: CurrencyPattern[] = [
   },
 ];
 
-export function parseCellInput(raw: string): ParsedCellInput {
+export function parseCellInput(
+  raw: string,
+  opts?: ParseInputOptions,
+): ParsedCellInput {
   if (raw === "") return {};
 
   // Explicit text escape with leading single quote
@@ -78,7 +87,24 @@ export function parseCellInput(raw: string): ParsedCellInput {
     }
   }
 
-  // Percentage (e.g. 15% -> 0.15)
+  // Percentage (e.g. 15% -> 0.15, or 15,5% in decimal-comma locales)
+  if (opts?.decimalSep === ",") {
+    const pctComma = PERCENT_COMMA_RE.exec(trimmed);
+    if (pctComma && trimmed.includes(",")) {
+      const normalized = pctComma[1]!.replace(/\./g, "").replace(",", ".");
+      const parsed = Number(normalized);
+      if (Number.isFinite(parsed)) {
+        const decPart = normalized.split(".")[1];
+        return {
+          v: parsed / 100,
+          inferredFormat: {
+            type: "percent",
+            decimals: decPart ? Math.min(decPart.length, 4) : 0,
+          },
+        };
+      }
+    }
+  }
   const pctMatch = PERCENT_RE.exec(trimmed);
   if (pctMatch) {
     const numStr = pctMatch[1]!.replace(/,/g, "");
@@ -112,6 +138,17 @@ export function parseCellInput(raw: string): ParsedCellInput {
         v: sign * num,
         inferredFormat: { type: "currency", currency: pat.code, decimals: 2 },
       };
+    }
+  }
+
+  // Locale decimal-comma plain numbers (e.g. "84,50" or "1.234,56")
+  if (opts?.decimalSep === "," && PLAIN_COMMA_NUMBER_RE.test(trimmed)) {
+    const unsigned = trimmed.replace(/^[+-]/, "");
+    if (!(unsigned.length > 1 && unsigned.startsWith("0") && !unsigned.startsWith("0,"))) {
+      const num = Number(trimmed.replace(/\./g, "").replace(",", "."));
+      if (Number.isFinite(num)) {
+        return { v: num };
+      }
     }
   }
 

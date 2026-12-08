@@ -1,4 +1,5 @@
 import { App, FuzzySuggestModal } from "obsidian";
+import { t } from "../i18n/index";
 import { SHEET_TEMPLATES, type SheetTemplate } from "../model/templates";
 
 export class TemplatePickerModal extends FuzzySuggestModal<SheetTemplate> {
@@ -7,7 +8,7 @@ export class TemplatePickerModal extends FuzzySuggestModal<SheetTemplate> {
     private readonly onPick: (template: SheetTemplate) => void,
   ) {
     super(app);
-    this.setPlaceholder("Choose a spreadsheet template...");
+    this.setPlaceholder(t("tpl.ph"));
   }
 
   override getItems(): SheetTemplate[] {

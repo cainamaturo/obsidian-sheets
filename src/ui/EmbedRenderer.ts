@@ -12,6 +12,7 @@ import {
   type FormatOptions,
 } from "../format/formatter";
 import { FormulaEngine } from "../formula/graph";
+import { t } from "../i18n/index";
 import { parseRangeAddress } from "../model/address";
 import {
   getActiveSheet,
@@ -92,7 +93,7 @@ async function renderSheetEmbedInto(
   if (!parsed.ok) {
     containerEl.createDiv({
       cls: "os-embed-error",
-      text: `Unable to render ${file.basename}: ${parsed.message}`,
+      text: t("emb.err", { name: file.basename, msg: parsed.message }),
     });
     return;
   }
@@ -125,8 +126,8 @@ async function renderSheetEmbedInto(
 
   const openBtn = headerEl.createEl("button", {
     cls: "clickable-icon os-embed-open-btn",
-    text: "Open",
-    attr: { type: "button", "aria-label": `Open ${file.basename}` },
+    text: t("emb.open"),
+    attr: { type: "button", "aria-label": t("emb.openFile", { name: file.basename }) },
   });
   openBtn.addEventListener("click", (evt) => {
     evt.preventDefault();
@@ -139,7 +140,7 @@ async function renderSheetEmbedInto(
   });
 
   if (rawEndRow < startRow || rawEndCol < startCol) {
-    containerEl.createDiv({ cls: "os-embed-empty", text: "Empty sheet" });
+    containerEl.createDiv({ cls: "os-embed-empty", text: t("emb.empty") });
     return;
   }
 
@@ -196,7 +197,7 @@ async function renderSheetEmbedInto(
     const total = rawEndRow - startRow + 1;
     containerEl.createDiv({
       cls: "os-embed-footer",
-      text: `Showing first ${MAX_EMBED_ROWS} of ${total} rows`,
+      text: t("emb.trunc", { shown: MAX_EMBED_ROWS, total }),
     });
   }
 }

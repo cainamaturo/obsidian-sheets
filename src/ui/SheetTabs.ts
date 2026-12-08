@@ -1,5 +1,6 @@
 import { App, Component, Notice, setIcon } from "obsidian";
 import { formatCellValue, type FormatOptions } from "../format/formatter";
+import { t } from "../i18n/index";
 import type { WorkbookStore } from "../state/store";
 import { openSheetTabMenu, SheetRenameModal } from "./menus";
 
@@ -25,7 +26,7 @@ export class SheetTabs extends Component {
     const listLabelId = `os-tabs-label-${Math.random().toString(36).slice(2, 8)}`;
     this.barEl.createSpan({
       cls: "os-sr-only",
-      text: "Workbook sheets",
+      text: t("bar.tabsAria"),
       attr: { id: listLabelId },
     });
     this.tabsScrollEl = this.barEl.createDiv({
@@ -37,7 +38,7 @@ export class SheetTabs extends Component {
       cls: "clickable-icon os-tab-add-btn",
       attr: {
         type: "button",
-        "aria-label": "Add sheet",
+        "aria-label": t("bar.addSheet"),
         "data-tooltip-position": "top",
       },
     });
@@ -51,7 +52,7 @@ export class SheetTabs extends Component {
       cls: "clickable-icon os-status-summary os-hidden",
       attr: {
         type: "button",
-        "aria-label": "Selection summary (click to copy total)",
+        "aria-label": t("bar.sumAria"),
         "data-tooltip-position": "top",
       },
     });
@@ -60,7 +61,7 @@ export class SheetTabs extends Component {
       void this.barEl.win.navigator.clipboard
         .writeText(this.lastSumFormatted)
         .then(() => {
-          new Notice(`Copied ${this.lastSumFormatted}`);
+          new Notice(t("ntc.copied", { val: this.lastSumFormatted }));
         })
         .catch(() => {
           // Ignore clipboard write failure
@@ -138,14 +139,14 @@ export class SheetTabs extends Component {
       const sumStr = formatCellValue(stats.sum, { type: "auto" }, fmtOpts);
       const avgStr = formatCellValue(stats.average, { type: "auto" }, fmtOpts);
       this.lastSumFormatted = sumStr;
-      parts.push(`Sum ${sumStr}`);
+      parts.push(t("bar.sum", { val: sumStr }));
       if (stats.numericCount > 1) {
-        parts.push(`Avg ${avgStr}`);
+        parts.push(t("bar.avg", { val: avgStr }));
       }
     } else {
       this.lastSumFormatted = String(stats.count);
     }
-    parts.push(`Count ${stats.count}`);
+    parts.push(t("bar.count", { val: stats.count }));
 
     this.summaryBtn.setText(parts.join(" · "));
     this.summaryBtn.removeClass("os-hidden");

@@ -1,5 +1,6 @@
 import { Component, setIcon } from "obsidian";
 import type { CustomCurrencyDef } from "../format/formatter";
+import { t, type TranslationKey } from "../i18n/index";
 import type {
   BorderStyleKind,
   CellAlign,
@@ -24,17 +25,18 @@ export interface ToolbarCallbacks {
   getCustomCurrencies: () => CustomCurrencyDef[];
   getRecentColors: () => string[];
   onSaveRecentColor: (hex: string) => void;
+  isLocalizedFormulas?: () => boolean;
 }
 
 const OVERFLOW_CYCLE: TextOverflowMode[] = ["overflow", "wrap", "clip"];
 
 const OVERFLOW_META: Record<
   TextOverflowMode,
-  { icon: string; label: string }
+  { icon: string; labelKey: TranslationKey }
 > = {
-  overflow: { icon: "arrow-right-from-line", label: "Text wrapping: overflow" },
-  wrap: { icon: "wrap-text", label: "Text wrapping: wrap" },
-  clip: { icon: "scissors", label: "Text wrapping: clip" },
+  overflow: { icon: "arrow-right-from-line", labelKey: "tb.wrap.over" },
+  wrap: { icon: "wrap-text", labelKey: "tb.wrap.wrap" },
+  clip: { icon: "scissors", labelKey: "tb.wrap.clip" },
 };
 
 export class SheetToolbar extends Component {
@@ -71,7 +73,7 @@ export class SheetToolbar extends Component {
     const labelId = `os-toolbar-label-${Math.random().toString(36).slice(2, 8)}`;
     containerEl.createSpan({
       cls: "os-sr-only",
-      text: "Spreadsheet formatting",
+      text: t("tb.aria"),
       attr: { id: labelId },
     });
     this.barEl = containerEl.createDiv({
@@ -96,13 +98,13 @@ export class SheetToolbar extends Component {
   }
 
   private buildControls(): void {
-    const historyGroup = this.makeGroup("History");
-    this.undoBtn = this.makeIconBtn(historyGroup, "undo-2", "Undo", () => {
+    const historyGroup = this.makeGroup(t("tb.grp.hist"));
+    this.undoBtn = this.makeIconBtn(historyGroup, "undo-2", t("tb.undo"), () => {
       if (this.undoBtn.getAttribute("aria-disabled") === "true") return;
       this.store.undo();
       this.grid.focus();
     });
-    this.redoBtn = this.makeIconBtn(historyGroup, "redo-2", "Redo", () => {
+    this.redoBtn = this.makeIconBtn(historyGroup, "redo-2", t("tb.redo"), () => {
       if (this.redoBtn.getAttribute("aria-disabled") === "true") return;
       this.store.redo();
       this.grid.focus();
@@ -110,17 +112,17 @@ export class SheetToolbar extends Component {
 
     this.addDivider();
 
-    const textGroup = this.makeGroup("Text style");
-    this.boldBtn = this.makeToggleBtn(textGroup, "bold", "Bold", () => {
+    const textGroup = this.makeGroup(t("tb.grp.text"));
+    this.boldBtn = this.makeToggleBtn(textGroup, "bold", t("tb.bold"), () => {
       this.toggleFlag("bold");
     });
-    this.italicBtn = this.makeToggleBtn(textGroup, "italic", "Italic", () => {
+    this.italicBtn = this.makeToggleBtn(textGroup, "italic", t("tb.italic"), () => {
       this.toggleFlag("italic");
     });
     this.strikeBtn = this.makeToggleBtn(
       textGroup,
       "strikethrough",
-      "Strikethrough",
+      t("tb.strike"),
       () => this.toggleFlag("strike"),
       "os-tb-secondary",
     );
@@ -130,7 +132,7 @@ export class SheetToolbar extends Component {
       cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-secondary",
       attr: {
         type: "button",
-        "aria-label": "Font size",
+        "aria-label": t("tb.fontSize"),
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
@@ -167,7 +169,7 @@ export class SheetToolbar extends Component {
             close,
           );
         },
-        { role: "menu", label: "Font size" },
+        { role: "menu", label: t("tb.fontSize") },
       );
     });
 
@@ -176,7 +178,7 @@ export class SheetToolbar extends Component {
       cls: "clickable-icon os-tb-btn os-tb-color-btn",
       attr: {
         type: "button",
-        "aria-label": "Text color",
+        "aria-label": t("tb.fg"),
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
       },
@@ -213,7 +215,7 @@ export class SheetToolbar extends Component {
             close,
           });
         },
-        { role: "group", label: "Text color" },
+        { role: "group", label: t("tb.fg") },
       );
     });
 
@@ -222,7 +224,7 @@ export class SheetToolbar extends Component {
       cls: "clickable-icon os-tb-btn os-tb-color-btn",
       attr: {
         type: "button",
-        "aria-label": "Background color",
+        "aria-label": t("tb.bg"),
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
       },
@@ -259,12 +261,12 @@ export class SheetToolbar extends Component {
             close,
           });
         },
-        { role: "group", label: "Background color" },
+        { role: "group", label: t("tb.bg") },
       );
     });
 
     // Cell borders button
-    this.borderBtn = this.makeIconBtn(textGroup, "grid-2x2", "Borders", () => {
+    this.borderBtn = this.makeIconBtn(textGroup, "grid-2x2", t("tb.borders"), () => {
       this.popovers.toggle(
         "borders",
         this.borderBtn,
@@ -291,41 +293,41 @@ export class SheetToolbar extends Component {
             close,
           });
         },
-        { role: "group", label: "Borders" },
+        { role: "group", label: t("tb.borders") },
       );
     });
     this.borderBtn.setAttribute("aria-expanded", "false");
 
     this.addDivider("os-tb-secondary");
 
-    const alignGroup = this.makeGroup("Alignment", "os-tb-secondary");
+    const alignGroup = this.makeGroup(t("tb.grp.align"), "os-tb-secondary");
     this.alignBtns.set(
       "left",
-      this.makeToggleBtn(alignGroup, "align-left", "Align left", () =>
+      this.makeToggleBtn(alignGroup, "align-left", t("tb.alignL"), () =>
         this.setAlign("left"),
       ),
     );
     this.alignBtns.set(
       "center",
-      this.makeToggleBtn(alignGroup, "align-center", "Align center", () =>
+      this.makeToggleBtn(alignGroup, "align-center", t("tb.alignC"), () =>
         this.setAlign("center"),
       ),
     );
     this.alignBtns.set(
       "right",
-      this.makeToggleBtn(alignGroup, "align-right", "Align right", () =>
+      this.makeToggleBtn(alignGroup, "align-right", t("tb.alignR"), () =>
         this.setAlign("right"),
       ),
     );
 
     this.addDivider();
 
-    const formatGroup = this.makeGroup("Cell format");
+    const formatGroup = this.makeGroup(t("tb.grp.fmt"));
     this.formatBtn = formatGroup.createEl("button", {
       cls: "clickable-icon os-tb-btn os-tb-format-btn",
       attr: {
         type: "button",
-        "aria-label": "Number format",
+        "aria-label": t("tb.numFmt"),
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
@@ -333,7 +335,7 @@ export class SheetToolbar extends Component {
     });
     this.formatLabelEl = this.formatBtn.createSpan({
       cls: "os-tb-format-label",
-      text: "Auto",
+      text: t("tb.auto"),
     });
     const chevron = this.formatBtn.createSpan({
       cls: "os-tb-chevron",
@@ -357,7 +359,7 @@ export class SheetToolbar extends Component {
             },
           );
         },
-        { role: "menu", label: "Number format" },
+        { role: "menu", label: t("tb.numFmt") },
       );
     });
 
@@ -366,7 +368,7 @@ export class SheetToolbar extends Component {
       cls: "clickable-icon os-tb-btn",
       attr: {
         type: "button",
-        "aria-label": OVERFLOW_META.overflow.label,
+        "aria-label": t(OVERFLOW_META.overflow.labelKey),
         "data-tooltip-position": "bottom",
       },
     });
@@ -379,8 +381,12 @@ export class SheetToolbar extends Component {
       this.cycleOverflowMode();
     });
 
-    this.makeIconBtn(formatGroup, "sigma", "Insert SUM formula", () => {
-      insertAutoSum(this.store, this.grid);
+    this.makeIconBtn(formatGroup, "sigma", t("tb.autoSum"), () => {
+      insertAutoSum(
+        this.store,
+        this.grid,
+        this.callbacks.isLocalizedFormulas?.() ?? false,
+      );
     });
   }
 
@@ -478,7 +484,7 @@ export class SheetToolbar extends Component {
       btn.setAttribute("aria-pressed", String(s?.align === align));
     }
 
-    this.fontSizeLabelEl.setText(s?.fontSize ? String(s.fontSize) : "Size");
+    this.fontSizeLabelEl.setText(s?.fontSize ? String(s.fontSize) : t("tb.sizeShort"));
 
     // Reflect active cell colors on toolbar indicator bars
     const fgCss = colorValueToCssVar(s?.fg) || "var(--text-normal)";
@@ -492,19 +498,19 @@ export class SheetToolbar extends Component {
     const meta = OVERFLOW_META[mode];
     this.overflowIconEl.empty();
     setIcon(this.overflowIconEl, meta.icon);
-    this.overflowBtn.setAttribute("aria-label", meta.label);
+    this.overflowBtn.setAttribute("aria-label", t(meta.labelKey));
     this.overflowBtn.toggleClass("is-active", mode !== "overflow");
 
     const fmtType = s?.format?.type ?? "auto";
     const labels: Record<string, string> = {
-      auto: "Auto",
+      auto: t("tb.auto"),
       number: "123",
       currency: s?.format?.currency ?? this.callbacks.getDefaultCurrency(),
       percent: "%",
-      date: "Date",
-      text: "Text",
+      date: t("fmt.dateShort"),
+      text: t("fmt.textShort"),
     };
-    this.formatLabelEl.setText(labels[fmtType] ?? "Auto");
+    this.formatLabelEl.setText(labels[fmtType] ?? t("tb.auto"));
   }
 
   private installRovingTabindexFallback(): void {

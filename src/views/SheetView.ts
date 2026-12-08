@@ -6,7 +6,8 @@ import {
   normalizePath,
   setIcon,
 } from "obsidian";
-import { csvToSheet, sheetToCsv, type CsvDelimiter } from "../io/csv";
+import { t, type TranslationKey } from "../i18n/index";
+import { csvToSheet, sheetToCsv } from "../io/csv";
 import {
   sheetToHtml,
   sheetToJson,
@@ -26,6 +27,7 @@ import {
   type ParseWorkbookResult,
 } from "../model/schema";
 import {
+  resolveEffectiveCsvDelimiter,
   resolveEffectiveCurrency,
   settingsToFormatOptions,
 } from "../settings";
@@ -148,10 +150,10 @@ export class SheetView extends TextFileView {
     this.applyDisplayClasses();
 
     // Top-lane actions placed beside Obsidian's native 3-dot pane menu
-    this.addAction("search", "Find in sheet", () => {
+    this.addAction("search", t("bar.findAria"), () => {
       this.findBar?.toggle();
     });
-    const exportBtn = this.addAction("download", "Export spreadsheet", () => {
+    const exportBtn = this.addAction("download", t("exp.title"), () => {
       this.toggleExportPopover(exportBtn);
     });
     exportBtn.setAttribute("aria-haspopup", "menu");
@@ -169,7 +171,7 @@ export class SheetView extends TextFileView {
 
     menu.addItem((item) =>
       item
-        .setTitle(sheet.frozenRows ? "Unfreeze rows" : "Freeze first row")
+        .setTitle(sheet.frozenRows ? t("menu.unfreeze") : t("menu.freezeFirst"))
         .setIcon(sheet.frozenRows ? "pin-off" : "pin")
         .onClick(() => {
           this.store?.setFrozen(sheet.frozenRows ? 0 : 1, undefined);
@@ -178,7 +180,7 @@ export class SheetView extends TextFileView {
 
     menu.addItem((item) =>
       item
-        .setTitle("Add 25 rows at bottom")
+        .setTitle(t("menu.add25Rows"))
         .setIcon("rows-3")
         .onClick(() => {
           const cur = this.store?.getActiveSheet();
@@ -188,7 +190,7 @@ export class SheetView extends TextFileView {
 
     menu.addItem((item) =>
       item
-        .setTitle("Add column at right")
+        .setTitle(t("menu.addColRight"))
         .setIcon("columns-3")
         .onClick(() => {
           const cur = this.store?.getActiveSheet();
@@ -200,7 +202,7 @@ export class SheetView extends TextFileView {
 
     menu.addItem((item) =>
       item
-        .setTitle("Copy selection as Markdown table")
+        .setTitle(t("menu.copySelMd"))
         .setIcon("copy")
         .onClick(() => {
           void this.copySelectionAsMarkdown();
@@ -209,7 +211,7 @@ export class SheetView extends TextFileView {
 
     menu.addItem((item) =>
       item
-        .setTitle("Import CSV into new tab")
+        .setTitle(t("menu.importCsv"))
         .setIcon("upload")
         .onClick(() => {
           this.importCsvIntoNewTab();
@@ -229,6 +231,7 @@ export class SheetView extends TextFileView {
   onSettingsChanged(): void {
     this.applyDisplayClasses();
     this.grid?.refreshAll();
+    this.formulaBar?.refreshDisplay();
   }
 
   async copySelectionAsMarkdown(): Promise<void> {
@@ -243,14 +246,14 @@ export class SheetView extends TextFileView {
       isMulti ? { range: sel } : undefined,
     );
     if (!md.trim()) {
-      new Notice("Selection is empty.");
+      new Notice(t("ntc.emptySel"));
       return;
     }
     try {
       await this.rootEl.win.navigator.clipboard.writeText(md);
-      new Notice("Copied Markdown table to clipboard.");
+      new Notice(t("ntc.copiedMd"));
     } catch {
-      new Notice("Unable to write to clipboard.");
+      new Notice(t("ntc.clipErr"));
     }
   }
 
@@ -264,21 +267,20 @@ export class SheetView extends TextFileView {
       { includeFormulaNotes: true },
     );
     if (!md.trim()) {
-      new Notice("Active sheet is empty.");
+      new Notice(t("ntc.emptySheet"));
       return;
     }
 
     const parentPath = this.file.parent?.path ?? "";
     const base = `${this.file.basename}${this.store.getWorkbook().sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
     const targetPath = await this.createUniqueVaultFile(parentPath, base, "md", md);
-    new Notice(`Exported Markdown table to ${targetPath}.`);
+    new Notice(t("ntc.expMd", { path: targetPath }));
   }
 
   async exportToCsvFile(): Promise<void> {
     if (!this.store || !this.file) return;
     const sheet = this.store.getActiveSheet();
-    const delimiter: CsvDelimiter =
-      this.plugin.settings.csvDelimiter === ";" ? ";" : ",";
+    const delimiter = resolveEffectiveCsvDelimiter(this.plugin.settings);
     const csv = sheetToCsv(
       sheet,
       (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
@@ -286,14 +288,14 @@ export class SheetView extends TextFileView {
       { delimiter },
     );
     if (!csv.trim()) {
-      new Notice("Active sheet is empty.");
+      new Notice(t("ntc.emptySheet"));
       return;
     }
 
     const parentPath = this.file.parent?.path ?? "";
     const base = `${this.file.basename}${this.store.getWorkbook().sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
     const targetPath = await this.createUniqueVaultFile(parentPath, base, "csv", csv);
-    new Notice(`Exported CSV to ${targetPath}.`);
+    new Notice(t("ntc.expCsv", { path: targetPath }));
   }
 
   async exportToFormat(
@@ -342,7 +344,7 @@ export class SheetView extends TextFileView {
       targetPath = await this.createUniqueVaultFile(parentPath, base, format, text);
     }
 
-    new Notice(`Exported to ${targetPath}.`);
+    new Notice(t("ntc.expTo", { path: targetPath }));
   }
 
   private toggleExportPopover(anchorEl: HTMLElement): void {
@@ -352,25 +354,25 @@ export class SheetView extends TextFileView {
       anchorEl,
       (panel, close) => {
         const entries: Array<{
-          label: string;
+          labelKey: TranslationKey;
           ext: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "odt" | "pdf";
         }> = [
-          { label: "CSV (.csv)", ext: "csv" },
-          { label: "TSV (.tsv)", ext: "tsv" },
-          { label: "Markdown table (.md)", ext: "md" },
-          { label: "JSON (.json)", ext: "json" },
-          { label: "Plain text (.txt)", ext: "txt" },
-          { label: "HTML (.html)", ext: "html" },
-          { label: "Excel (.xlsx)", ext: "xlsx" },
-          { label: "OpenDocument sheet (.ods)", ext: "ods" },
-          { label: "OpenDocument text (.odt)", ext: "odt" },
-          { label: "PDF (.pdf)", ext: "pdf" },
+          { labelKey: "exp.csv", ext: "csv" },
+          { labelKey: "exp.tsv", ext: "tsv" },
+          { labelKey: "exp.md", ext: "md" },
+          { labelKey: "exp.json", ext: "json" },
+          { labelKey: "exp.txt", ext: "txt" },
+          { labelKey: "exp.html", ext: "html" },
+          { labelKey: "exp.xlsx", ext: "xlsx" },
+          { labelKey: "exp.ods", ext: "ods" },
+          { labelKey: "exp.odt", ext: "odt" },
+          { labelKey: "exp.pdf", ext: "pdf" },
         ];
 
         for (const item of entries) {
           const btn = panel.createEl("button", {
             cls: "os-pop-item",
-            text: item.label,
+            text: t(item.labelKey),
             attr: { type: "button", role: "menuitem" },
           });
           btn.addEventListener("click", () => {
@@ -383,7 +385,7 @@ export class SheetView extends TextFileView {
 
         const copyMdBtn = panel.createEl("button", {
           cls: "os-pop-item",
-          text: "Copy selection as Markdown",
+          text: t("menu.copySelMd"),
           attr: { type: "button", role: "menuitem" },
         });
         copyMdBtn.addEventListener("click", () => {
@@ -391,7 +393,7 @@ export class SheetView extends TextFileView {
           void this.copySelectionAsMarkdown();
         });
       },
-      { role: "menu", alignEnd: true, label: "Export spreadsheet" },
+      { role: "menu", alignEnd: true, label: t("exp.title") },
     );
   }
 
@@ -417,7 +419,7 @@ export class SheetView extends TextFileView {
         nextWb.activeSheet = imported.id;
         this.store.replaceWorkbook(nextWb);
         this.scheduleSave();
-        new Notice(`Imported "${imported.name}".`);
+        new Notice(t("ntc.impTab", { name: imported.name }));
       });
     });
     input.click();
@@ -494,6 +496,7 @@ export class SheetView extends TextFileView {
         this.plugin.settings.rowDensity === "compact" ? 26 : 32,
       getShowColumnHeaders: () => this.plugin.settings.showColumnHeaders,
       getShowRowHeaders: () => this.plugin.settings.showRowHeaders,
+      isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
       onEditStateChange: (editing) => {
         this.formulaBar?.onGridEditStateChange(editing);
         this.mobileBar?.onEditStateChange(editing.active);
@@ -546,10 +549,16 @@ export class SheetView extends TextFileView {
           this.plugin.settings.recentColors = next;
           void this.plugin.saveSettings();
         },
+        isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
       },
     );
 
-    this.formulaBar = new FormulaBar(formulaHost, this.store, this.grid);
+    this.formulaBar = new FormulaBar(
+      formulaHost,
+      this.store,
+      this.grid,
+      () => this.plugin.settings.localizedFormulas,
+    );
 
     this.findBar = new FindBar(findHost, this.store, this.grid, () =>
       settingsToFormatOptions(this.plugin.settings),
@@ -573,6 +582,7 @@ export class SheetView extends TextFileView {
       onCopyMarkdown: () => {
         void this.copySelectionAsMarkdown();
       },
+      isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
     });
 
     this.addChild(this.popovers);
@@ -632,8 +642,8 @@ export class SheetView extends TextFileView {
       cls: "os-error-title",
       text:
         result.kind === "legacy-fortunesheet"
-          ? "Legacy spreadsheet format detected"
-          : "Unable to open spreadsheet",
+          ? t("err.legacyTitle")
+          : t("err.openTitle"),
     });
     card.createEl("p", {
       cls: "os-error-message",
@@ -641,7 +651,7 @@ export class SheetView extends TextFileView {
     });
     card.createEl("p", {
       cls: "os-error-hint",
-      text: "Auto-save is paused so your original file is not modified.",
+      text: t("err.hint"),
     });
 
     const actions = card.createDiv({ cls: "os-error-actions" });
@@ -649,7 +659,7 @@ export class SheetView extends TextFileView {
     if (result.kind === "legacy-fortunesheet" && result.raw !== undefined) {
       const convertBtn = actions.createEl("button", {
         cls: "mod-cta",
-        text: "Convert copy to new format",
+        text: t("err.convert"),
       });
       this.registerDomEvent(convertBtn, "click", () => {
         void this.convertLegacyCopy(result.raw);
@@ -657,7 +667,7 @@ export class SheetView extends TextFileView {
     }
 
     const retryBtn = actions.createEl("button", {
-      text: "Reload file",
+      text: t("err.reload"),
     });
     this.registerDomEvent(retryBtn, "click", () => {
       void this.reloadFromDisk();
@@ -678,7 +688,7 @@ export class SheetView extends TextFileView {
     if (created) {
       await this.app.workspace.openLinkText(targetPath, "", true);
     }
-    new Notice(`Created converted copy at ${targetPath}.`);
+    new Notice(t("ntc.convCopy", { path: targetPath }));
   }
 
   private async reloadFromDisk(): Promise<void> {

@@ -1,6 +1,7 @@
 import { statSync } from "node:fs";
 import process from "node:process";
 import esbuild from "esbuild";
+import { createPackLocalesPlugin } from "./pack-locales-plugin.mjs";
 
 const MAX_CORE_JS_BYTES = 220 * 1024;
 const MAX_TOTAL_JS_BYTES = 380 * 1024;
@@ -16,6 +17,7 @@ const analysis = await esbuild.build({
   minify: true,
   format: "cjs",
   target: "es2020",
+  charset: "utf8",
   external: [
     "obsidian",
     "electron",
@@ -31,6 +33,7 @@ const analysis = await esbuild.build({
     "@lezer/highlight",
     "@lezer/lr",
   ],
+  plugins: [createPackLocalesPlugin()],
   metafile: true,
   write: false,
 });

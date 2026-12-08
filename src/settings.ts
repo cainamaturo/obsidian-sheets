@@ -8,6 +8,8 @@ import {
   type SettingDefinitionItem,
 } from "obsidian";
 import type { CustomCurrencyDef, FormatOptions } from "./format/formatter";
+import { t, type TranslationKey } from "./i18n/index";
+import { getLocaleMeta } from "./i18n/localeMeta";
 import type { CsvDelimiter } from "./io/csv";
 import type SheetsPlugin from "./main";
 
@@ -65,8 +67,7 @@ export const DEFAULT_SETTINGS: SheetsSettings = {
   recentColors: [],
 };
 
-const BUILTIN_CURRENCIES: Record<string, string> = {
-  auto: "Automatic (match Obsidian language)",
+const BUILTIN_CURRENCY_CODES: Record<string, string> = {
   USD: "USD ($)",
   EUR: "EUR (€)",
   BRL: "BRL (R$)",
@@ -89,41 +90,6 @@ const BUILTIN_CURRENCIES: Record<string, string> = {
   CLP: "CLP ($)",
 };
 
-const LOCALE_CURRENCY_FALLBACK: Record<string, string> = {
-  "pt-br": "BRL",
-  pt: "EUR",
-  "en-gb": "GBP",
-  en: "USD",
-  de: "EUR",
-  fr: "EUR",
-  es: "EUR",
-  it: "EUR",
-  nl: "EUR",
-  fi: "EUR",
-  el: "EUR",
-  ja: "JPY",
-  ko: "KRW",
-  zh: "CNY",
-  "zh-tw": "TWD",
-  ru: "RUB",
-  pl: "PLN",
-  sv: "SEK",
-  no: "NOK",
-  nn: "NOK",
-  da: "DKK",
-  cs: "CZK",
-  hu: "HUF",
-  ro: "RON",
-  tr: "TRY",
-  uk: "UAH",
-  hi: "INR",
-  ar: "SAR",
-  he: "ILS",
-  th: "THB",
-  vi: "VND",
-  id: "IDR",
-};
-
 export function resolveEffectiveLocale(settings: SheetsSettings): string {
   if (settings.locale.trim()) return settings.locale.trim();
   try {
@@ -141,13 +107,16 @@ export function resolveEffectiveCurrency(settings: SheetsSettings): string {
   if (settings.defaultCurrency && settings.defaultCurrency !== "auto") {
     return settings.defaultCurrency.toUpperCase();
   }
-  const loc = resolveEffectiveLocale(settings).toLowerCase();
-  const base = loc.split("-")[0] ?? "en";
-  return (
-    LOCALE_CURRENCY_FALLBACK[loc] ??
-    LOCALE_CURRENCY_FALLBACK[base] ??
-    "USD"
-  );
+  return getLocaleMeta(resolveEffectiveLocale(settings)).currency;
+}
+
+export function resolveEffectiveCsvDelimiter(
+  settings: SheetsSettings,
+): CsvDelimiter {
+  if (settings.csvDelimiter === "," || settings.csvDelimiter === ";") {
+    return settings.csvDelimiter;
+  }
+  return getLocaleMeta(resolveEffectiveLocale(settings)).csvDelimiter;
 }
 
 export function settingsToFormatOptions(
@@ -160,6 +129,31 @@ export function settingsToFormatOptions(
     customCurrencies: settings.customCurrencies,
   };
 }
+
+const UI_VISIBILITY_ITEMS: ReadonlyArray<{
+  key:
+    | "showToolbar"
+    | "showFormulaBar"
+    | "showSheetTabs"
+    | "showStatusSummary"
+    | "showGridlines"
+    | "showColumnHeaders"
+    | "showRowHeaders"
+    | "showAddButtons"
+    | "showMobileBar";
+  nameKey: TranslationKey;
+  descKey: TranslationKey;
+}> = [
+  { key: "showToolbar", nameKey: "set.ui.tb.name", descKey: "set.ui.tb.desc" },
+  { key: "showFormulaBar", nameKey: "set.ui.fx.name", descKey: "set.ui.fx.desc" },
+  { key: "showSheetTabs", nameKey: "set.ui.tabs.name", descKey: "set.ui.tabs.desc" },
+  { key: "showStatusSummary", nameKey: "set.ui.sum.name", descKey: "set.ui.sum.desc" },
+  { key: "showGridlines", nameKey: "set.ui.grid.name", descKey: "set.ui.grid.desc" },
+  { key: "showColumnHeaders", nameKey: "set.ui.colH.name", descKey: "set.ui.colH.desc" },
+  { key: "showRowHeaders", nameKey: "set.ui.rowH.name", descKey: "set.ui.rowH.desc" },
+  { key: "showAddButtons", nameKey: "set.ui.add.name", descKey: "set.ui.add.desc" },
+  { key: "showMobileBar", nameKey: "set.ui.mob.name", descKey: "set.ui.mob.desc" },
+];
 
 export class SheetsSettingTab extends PluginSettingTab {
   constructor(
@@ -175,7 +169,10 @@ export class SheetsSettingTab extends PluginSettingTab {
   }
 
   private getCurrencyDropdownOptions(): Record<string, string> {
-    const opts: Record<string, string> = { ...BUILTIN_CURRENCIES };
+    const opts: Record<string, string> = {
+      auto: t("set.curr.auto"),
+      ...BUILTIN_CURRENCY_CODES,
+    };
     for (const c of this.plugin.settings.customCurrencies) {
       opts[c.code] = `${c.code} (${c.symbol}) — ${c.name}`;
     }
@@ -187,11 +184,11 @@ export class SheetsSettingTab extends PluginSettingTab {
       {
         type: "group",
         id: "formatting",
-        heading: "Formatting and localization",
+        heading: t("set.grp.fmt"),
         items: [
           {
-            name: "Default currency",
-            desc: "Currency used when formatting currency cells. Automatic matches your Obsidian language.",
+            name: t("set.curr.name"),
+            desc: t("set.curr.desc"),
             control: {
               type: "dropdown",
               key: "defaultCurrency",
@@ -200,18 +197,18 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Number and date locale",
-            desc: "Leave blank to follow your Obsidian language, or enter a locale tag such as en-US or pt-BR.",
+            name: t("set.loc.name"),
+            desc: t("set.loc.desc"),
             control: {
               type: "text",
               key: "locale",
-              placeholder: "Match Obsidian language",
+              placeholder: t("set.loc.ph"),
               defaultValue: DEFAULT_SETTINGS.locale,
             },
           },
           {
-            name: "Default decimal places",
-            desc: "Number of decimal places for formatted numbers and currencies.",
+            name: t("set.dec.name"),
+            desc: t("set.dec.desc"),
             control: {
               type: "slider",
               key: "defaultDecimals",
@@ -222,8 +219,8 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Use localized formula names",
-            desc: "Display and accept localized function names (such as SOMA in Portuguese). Formulas always save in canonical English.",
+            name: t("set.locFn.name"),
+            desc: t("set.locFn.desc"),
             control: {
               type: "toggle",
               key: "localizedFormulas",
@@ -235,10 +232,10 @@ export class SheetsSettingTab extends PluginSettingTab {
       {
         type: "list",
         id: "custom-currencies",
-        heading: "Custom currencies",
-        emptyState: "No custom currencies added yet.",
+        heading: t("set.grp.cc"),
+        emptyState: t("set.cc.empty"),
         addItem: {
-          name: "Add custom currency",
+          name: t("set.cc.add"),
           action: () => {
             new CustomCurrencyModal(this.app, (def) => {
               const existing = this.plugin.settings.customCurrencies.filter(
@@ -259,17 +256,21 @@ export class SheetsSettingTab extends PluginSettingTab {
         },
         items: this.plugin.settings.customCurrencies.map((c) => ({
           name: `${c.code} (${c.symbol})`,
-          desc: `${c.name} · ${c.decimals} decimals · ${c.position === "suffix" ? "suffix" : "prefix"}`,
+          desc: t("set.cc.itemDesc", {
+            name: c.name,
+            decimals: c.decimals,
+            pos: t(c.position === "suffix" ? "set.cc.suffix" : "set.cc.prefix"),
+          }),
         })),
       },
       {
         type: "group",
         id: "new-spreadsheets",
-        heading: "New spreadsheets",
+        heading: t("set.grp.new"),
         items: [
           {
-            name: "Starter columns",
-            desc: "Initial number of columns created in a new spreadsheet.",
+            name: t("set.cols.name"),
+            desc: t("set.cols.desc"),
             control: {
               type: "number",
               key: "defaultColCount",
@@ -279,8 +280,8 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Starter rows",
-            desc: "Initial number of rows created in a new spreadsheet.",
+            name: t("set.rows.name"),
+            desc: t("set.rows.desc"),
             control: {
               type: "number",
               key: "defaultRowCount",
@@ -290,8 +291,8 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Freeze first row by default",
-            desc: "Pin row 1 to the top on newly created spreadsheets.",
+            name: t("set.frz.name"),
+            desc: t("set.frz.desc"),
             control: {
               type: "toggle",
               key: "freezeFirstRow",
@@ -299,12 +300,12 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Default folder",
-            desc: "Folder for new spreadsheets created from the ribbon or command palette. Leave blank for vault root.",
+            name: t("set.dir.name"),
+            desc: t("set.dir.desc"),
             control: {
               type: "text",
               key: "defaultFolder",
-              placeholder: "Vault root",
+              placeholder: t("set.dir.ph"),
               defaultValue: DEFAULT_SETTINGS.defaultFolder,
             },
           },
@@ -313,99 +314,25 @@ export class SheetsSettingTab extends PluginSettingTab {
       {
         type: "group",
         id: "interface",
-        heading: "Interface elements",
-        items: [
-          {
-            name: "Show formatting toolbar",
-            desc: "Display formatting controls above the spreadsheet.",
-            control: {
-              type: "toggle",
-              key: "showToolbar",
-              defaultValue: DEFAULT_SETTINGS.showToolbar,
-            },
+        heading: t("set.grp.ui"),
+        items: UI_VISIBILITY_ITEMS.map((item) => ({
+          name: t(item.nameKey),
+          desc: t(item.descKey),
+          control: {
+            type: "toggle" as const,
+            key: item.key,
+            defaultValue: DEFAULT_SETTINGS[item.key],
           },
-          {
-            name: "Show formula bar",
-            desc: "Display the formula input bar above the grid.",
-            control: {
-              type: "toggle",
-              key: "showFormulaBar",
-              defaultValue: DEFAULT_SETTINGS.showFormulaBar,
-            },
-          },
-          {
-            name: "Show bottom sheets bar",
-            desc: "Display the sheet tabs bar at the bottom of the view.",
-            control: {
-              type: "toggle",
-              key: "showSheetTabs",
-              defaultValue: DEFAULT_SETTINGS.showSheetTabs,
-            },
-          },
-          {
-            name: "Show selection summary",
-            desc: "Display live sum, average, and count for multi-cell selections.",
-            control: {
-              type: "toggle",
-              key: "showStatusSummary",
-              defaultValue: DEFAULT_SETTINGS.showStatusSummary,
-            },
-          },
-          {
-            name: "Show gridlines",
-            desc: "Display subtle cell borders inherited from your active theme.",
-            control: {
-              type: "toggle",
-              key: "showGridlines",
-              defaultValue: DEFAULT_SETTINGS.showGridlines,
-            },
-          },
-          {
-            name: "Show column headers",
-            desc: "Display the A, B, C column header row.",
-            control: {
-              type: "toggle",
-              key: "showColumnHeaders",
-              defaultValue: DEFAULT_SETTINGS.showColumnHeaders,
-            },
-          },
-          {
-            name: "Show row headers",
-            desc: "Display the 1, 2, 3 row number gutter.",
-            control: {
-              type: "toggle",
-              key: "showRowHeaders",
-              defaultValue: DEFAULT_SETTINGS.showRowHeaders,
-            },
-          },
-          {
-            name: "Show quick add buttons",
-            desc: "Display + buttons next to the last row and column headers.",
-            control: {
-              type: "toggle",
-              key: "showAddButtons",
-              defaultValue: DEFAULT_SETTINGS.showAddButtons,
-            },
-          },
-          {
-            name: "Show mobile action bar",
-            desc: "Display the touch action bar on mobile devices.",
-            control: {
-              type: "toggle",
-              key: "showMobileBar",
-              defaultValue: DEFAULT_SETTINGS.showMobileBar,
-            },
-          },
-        ],
+        })),
       },
       {
         type: "group",
         id: "appearance",
-        heading: "Appearance",
+        heading: t("set.grp.app"),
         items: [
           {
-            name: "Alternating row shading",
-            desc: "Shade every second row using your theme's alternating table color.",
+            name: t("set.strp.name"),
+            desc: t("set.strp.desc"),
             control: {
               type: "toggle",
               key: "stripedRows",
@@ -413,15 +340,15 @@ export class SheetsSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Row density",
-            desc: "Choose compact rows for dense lists or comfortable rows for reading.",
+            name: t("set.dens.name"),
+            desc: t("set.dens.desc"),
             control: {
               type: "dropdown",
               key: "rowDensity",
               defaultValue: DEFAULT_SETTINGS.rowDensity,
               options: {
-                compact: "Compact",
-                comfortable: "Comfortable",
+                compact: t("set.dens.comp"),
+                comfortable: t("set.dens.comf"),
               },
             },
           },
@@ -430,19 +357,19 @@ export class SheetsSettingTab extends PluginSettingTab {
       {
         type: "group",
         id: "io",
-        heading: "Import and export",
+        heading: t("set.grp.io"),
         items: [
           {
-            name: "CSV delimiter",
-            desc: "Delimiter used when exporting CSV files.",
+            name: t("set.csv.name"),
+            desc: t("set.csv.desc"),
             control: {
               type: "dropdown",
               key: "csvDelimiter",
               defaultValue: DEFAULT_SETTINGS.csvDelimiter,
               options: {
-                auto: "Automatic (match locale)",
-                ",": "Comma (,)",
-                ";": "Semicolon (;)",
+                auto: t("set.csv.auto"),
+                ",": t("set.csv.comma"),
+                ";": t("set.csv.semi"),
               },
             },
           },
@@ -455,11 +382,11 @@ export class SheetsSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    new Setting(containerEl).setName("Formatting and localization").setHeading();
+    new Setting(containerEl).setName(t("set.grp.fmt")).setHeading();
 
     new Setting(containerEl)
-      .setName("Default currency")
-      .setDesc("Currency used when formatting currency cells. Automatic matches your Obsidian language.")
+      .setName(t("set.curr.name"))
+      .setDesc(t("set.curr.desc"))
       .addDropdown((dropdown) => {
         dropdown.addOptions(this.getCurrencyDropdownOptions());
         dropdown
@@ -471,11 +398,11 @@ export class SheetsSettingTab extends PluginSettingTab {
       });
 
     new Setting(containerEl)
-      .setName("Number and date locale")
-      .setDesc("Leave blank to follow your Obsidian language, or enter a locale tag such as en-US or pt-BR.")
+      .setName(t("set.loc.name"))
+      .setDesc(t("set.loc.desc"))
       .addText((text) =>
         text
-          .setPlaceholder("Match Obsidian language")
+          .setPlaceholder(t("set.loc.ph"))
           .setValue(this.plugin.settings.locale)
           .onChange((value) => {
             this.plugin.settings.locale = value.trim();
@@ -484,8 +411,8 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Default decimal places")
-      .setDesc("Number of decimal places for formatted numbers and currencies.")
+      .setName(t("set.dec.name"))
+      .setDesc(t("set.dec.desc"))
       .addSlider((slider) =>
         slider
           .setLimits(0, 6, 1)
@@ -497,8 +424,8 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Use localized formula names")
-      .setDesc("Display and accept localized function names. Formulas always save in canonical English.")
+      .setName(t("set.locFn.name"))
+      .setDesc(t("set.locFn.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.localizedFormulas)
@@ -509,10 +436,10 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Custom currencies")
-      .setDesc("Define additional currencies with custom symbols and separators.")
+      .setName(t("set.grp.cc"))
+      .setDesc(t("set.cc.desc"))
       .addButton((btn) =>
-        btn.setButtonText("Add currency").onClick(() => {
+        btn.setButtonText(t("set.cc.addBtn")).onClick(() => {
           new CustomCurrencyModal(this.app, (def) => {
             const existing = this.plugin.settings.customCurrencies.filter(
               (c) => c.code !== def.code,
@@ -527,11 +454,17 @@ export class SheetsSettingTab extends PluginSettingTab {
       const c = this.plugin.settings.customCurrencies[i]!;
       new Setting(containerEl)
         .setName(`${c.code} (${c.symbol})`)
-        .setDesc(`${c.name} · ${c.decimals} decimals`)
+        .setDesc(
+          t("set.cc.itemDesc", {
+            name: c.name,
+            decimals: c.decimals,
+            pos: t(c.position === "suffix" ? "set.cc.suffix" : "set.cc.prefix"),
+          }),
+        )
         .addExtraButton((btn) =>
           btn
             .setIcon("trash-2")
-            .setTooltip("Remove currency")
+            .setTooltip(t("set.cc.remove"))
             .onClick(() => {
               this.plugin.settings.customCurrencies.splice(i, 1);
               void this.plugin.saveSettings().then(() => this.display());
@@ -539,11 +472,11 @@ export class SheetsSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("New spreadsheets").setHeading();
+    new Setting(containerEl).setName(t("set.grp.new")).setHeading();
 
     new Setting(containerEl)
-      .setName("Starter columns")
-      .setDesc("Initial number of columns created in a new spreadsheet.")
+      .setName(t("set.cols.name"))
+      .setDesc(t("set.cols.desc"))
       .addText((text) =>
         text
           .setPlaceholder("5")
@@ -558,8 +491,8 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Starter rows")
-      .setDesc("Initial number of rows created in a new spreadsheet.")
+      .setName(t("set.rows.name"))
+      .setDesc(t("set.rows.desc"))
       .addText((text) =>
         text
           .setPlaceholder("10")
@@ -574,8 +507,8 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Freeze first row by default")
-      .setDesc("Pin row 1 to the top on newly created spreadsheets.")
+      .setName(t("set.frz.name"))
+      .setDesc(t("set.frz.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.freezeFirstRow)
@@ -586,11 +519,11 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Default folder")
-      .setDesc("Folder for new spreadsheets created from the ribbon or command palette. Leave blank for vault root.")
+      .setName(t("set.dir.name"))
+      .setDesc(t("set.dir.desc"))
       .addText((text) =>
         text
-          .setPlaceholder("Vault root")
+          .setPlaceholder(t("set.dir.ph"))
           .setValue(this.plugin.settings.defaultFolder)
           .onChange((value) => {
             this.plugin.settings.defaultFolder = value.trim();
@@ -598,37 +531,12 @@ export class SheetsSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl).setName("Interface elements").setHeading();
+    new Setting(containerEl).setName(t("set.grp.ui")).setHeading();
 
-    const toggles: Array<{
-      key:
-        | "showToolbar"
-        | "showFormulaBar"
-        | "showSheetTabs"
-        | "showStatusSummary"
-        | "showGridlines"
-        | "showColumnHeaders"
-        | "showRowHeaders"
-        | "showAddButtons"
-        | "showMobileBar";
-      name: string;
-      desc: string;
-    }> = [
-      { key: "showToolbar", name: "Show formatting toolbar", desc: "Display formatting controls above the spreadsheet." },
-      { key: "showFormulaBar", name: "Show formula bar", desc: "Display the formula input bar above the grid." },
-      { key: "showSheetTabs", name: "Show bottom sheets bar", desc: "Display the sheet tabs bar at the bottom of the view." },
-      { key: "showStatusSummary", name: "Show selection summary", desc: "Display live sum, average, and count for multi-cell selections." },
-      { key: "showGridlines", name: "Show gridlines", desc: "Display subtle cell borders inherited from your active theme." },
-      { key: "showColumnHeaders", name: "Show column headers", desc: "Display the A, B, C column header row." },
-      { key: "showRowHeaders", name: "Show row headers", desc: "Display the 1, 2, 3 row number gutter." },
-      { key: "showAddButtons", name: "Show quick add buttons", desc: "Display + buttons next to the last row and column headers." },
-      { key: "showMobileBar", name: "Show mobile action bar", desc: "Display the touch action bar on mobile devices." },
-    ];
-
-    for (const item of toggles) {
+    for (const item of UI_VISIBILITY_ITEMS) {
       new Setting(containerEl)
-        .setName(item.name)
-        .setDesc(item.desc)
+        .setName(t(item.nameKey))
+        .setDesc(t(item.descKey))
         .addToggle((toggle) =>
           toggle
             .setValue(this.plugin.settings[item.key])
@@ -639,11 +547,11 @@ export class SheetsSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("Appearance").setHeading();
+    new Setting(containerEl).setName(t("set.grp.app")).setHeading();
 
     new Setting(containerEl)
-      .setName("Alternating row shading")
-      .setDesc("Shade every second row using your theme's alternating table color.")
+      .setName(t("set.strp.name"))
+      .setDesc(t("set.strp.desc"))
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.stripedRows)
@@ -654,12 +562,12 @@ export class SheetsSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Row density")
-      .setDesc("Choose compact rows for dense lists or comfortable rows for reading.")
+      .setName(t("set.dens.name"))
+      .setDesc(t("set.dens.desc"))
       .addDropdown((dropdown) =>
         dropdown
-          .addOption("compact", "Compact")
-          .addOption("comfortable", "Comfortable")
+          .addOption("compact", t("set.dens.comp"))
+          .addOption("comfortable", t("set.dens.comf"))
           .setValue(this.plugin.settings.rowDensity)
           .onChange((value) => {
             if (value === "compact" || value === "comfortable") {
@@ -669,16 +577,16 @@ export class SheetsSettingTab extends PluginSettingTab {
           }),
       );
 
-    new Setting(containerEl).setName("Import and export").setHeading();
+    new Setting(containerEl).setName(t("set.grp.io")).setHeading();
 
     new Setting(containerEl)
-      .setName("CSV delimiter")
-      .setDesc("Delimiter used when exporting CSV files.")
+      .setName(t("set.csv.name"))
+      .setDesc(t("set.csv.desc"))
       .addDropdown((dropdown) =>
         dropdown
-          .addOption("auto", "Automatic (match locale)")
-          .addOption(",", "Comma (,)")
-          .addOption(";", "Semicolon (;)")
+          .addOption("auto", t("set.csv.auto"))
+          .addOption(",", t("set.csv.comma"))
+          .addOption(";", t("set.csv.semi"))
           .setValue(this.plugin.settings.csvDelimiter)
           .onChange((value) => {
             if (value === "auto" || value === "," || value === ";") {
@@ -710,24 +618,24 @@ class CustomCurrencyModal extends Modal {
   override onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.setTitle("Add custom currency");
+    this.setTitle(t("set.cc.add"));
 
-    new Setting(contentEl).setName("Code").addText((t) =>
-      t.setPlaceholder("BTC").onChange((v) => {
+    new Setting(contentEl).setName(t("set.cc.code")).addText((inp) =>
+      inp.setPlaceholder("BTC").onChange((v) => {
         this.code = v.trim().toUpperCase().slice(0, 8);
       }),
     );
-    new Setting(contentEl).setName("Symbol").addText((t) =>
-      t.setPlaceholder("₿").onChange((v) => {
+    new Setting(contentEl).setName(t("set.cc.symbol")).addText((inp) =>
+      inp.setPlaceholder("₿").onChange((v) => {
         this.symbol = v.trim().slice(0, 6);
       }),
     );
-    new Setting(contentEl).setName("Label").addText((t) =>
-      t.setPlaceholder("Bitcoin").onChange((v) => {
+    new Setting(contentEl).setName(t("set.cc.label")).addText((inp) =>
+      inp.setPlaceholder("Bitcoin").onChange((v) => {
         this.name = v.trim();
       }),
     );
-    new Setting(contentEl).setName("Decimal places").addSlider((s) =>
+    new Setting(contentEl).setName(t("set.cc.decimals")).addSlider((s) =>
       s
         .setLimits(0, 8, 1)
         .setValue(this.decimals)
@@ -735,35 +643,35 @@ class CustomCurrencyModal extends Modal {
           this.decimals = v;
         }),
     );
-    new Setting(contentEl).setName("Symbol position").addDropdown((d) =>
+    new Setting(contentEl).setName(t("set.cc.pos")).addDropdown((d) =>
       d
-        .addOption("prefix", "Before number")
-        .addOption("suffix", "After number")
+        .addOption("prefix", t("set.cc.before"))
+        .addOption("suffix", t("set.cc.after"))
         .setValue(this.position)
         .onChange((v) => {
           this.position = v === "suffix" ? "suffix" : "prefix";
         }),
     );
-    new Setting(contentEl).setName("Space between symbol and number").addToggle((t) =>
-      t.setValue(this.space).onChange((v) => {
+    new Setting(contentEl).setName(t("set.cc.space")).addToggle((tg) =>
+      tg.setValue(this.space).onChange((v) => {
         this.space = v;
       }),
     );
-    new Setting(contentEl).setName("Decimal separator").addDropdown((d) =>
+    new Setting(contentEl).setName(t("set.cc.decSep")).addDropdown((d) =>
       d
-        .addOption(".", "Dot (.)")
-        .addOption(",", "Comma (,)")
+        .addOption(".", t("set.cc.dot"))
+        .addOption(",", t("set.cc.comma"))
         .setValue(this.decimalSep)
         .onChange((v) => {
           this.decimalSep = v === "," ? "," : ".";
         }),
     );
-    new Setting(contentEl).setName("Thousands separator").addDropdown((d) =>
+    new Setting(contentEl).setName(t("set.cc.thoSep")).addDropdown((d) =>
       d
-        .addOption(",", "Comma (,)")
-        .addOption(".", "Dot (.)")
-        .addOption(" ", "Space")
-        .addOption("", "None")
+        .addOption(",", t("set.cc.comma"))
+        .addOption(".", t("set.cc.dot"))
+        .addOption(" ", t("set.cc.spOpt"))
+        .addOption("", t("set.cc.none"))
         .setValue(this.thousandsSep)
         .onChange((v) => {
           if (v === "," || v === "." || v === " " || v === "") {
@@ -775,7 +683,7 @@ class CustomCurrencyModal extends Modal {
     new Setting(contentEl)
       .addButton((b) =>
         b
-          .setButtonText("Save")
+          .setButtonText(t("menu.save"))
           .setCta()
           .onClick(() => {
             if (!this.code || !this.symbol) return;
@@ -792,6 +700,8 @@ class CustomCurrencyModal extends Modal {
             this.close();
           }),
       )
-      .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()));
+      .addButton((b) =>
+        b.setButtonText(t("menu.cancel")).onClick(() => this.close()),
+      );
   }
 }

@@ -3,7 +3,7 @@ import {
   resolveEffectiveFormat,
   type FormatOptions,
 } from "../format/formatter";
-import { parseCellInput } from "../format/parser";
+import { parseCellInput, type ParseInputOptions } from "../format/parser";
 import { compareValues } from "../formula/functions";
 import { FormulaEngine, type CellRefKey } from "../formula/graph";
 import {
@@ -277,11 +277,16 @@ export class WorkbookStore {
     this.emit({ type: "selection" });
   }
 
-  setCellRaw(row: number, col: number, rawInput: string): void {
+  setCellRaw(
+    row: number,
+    col: number,
+    rawInput: string,
+    parseOpts?: ParseInputOptions,
+  ): void {
     const sheet = this.getActiveSheet();
     const beforeSel = this.captureSelection();
     const prev = cloneCell(getCell(sheet, row, col));
-    const parsed = parseCellInput(rawInput);
+    const parsed = parseCellInput(rawInput, parseOpts);
 
     let nextStyle = prev?.s ? { ...prev.s } : undefined;
     const colMeta = getColumnMeta(sheet, col);

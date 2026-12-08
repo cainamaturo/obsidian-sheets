@@ -10,6 +10,7 @@ const steps = [
   ["run", "test"],
   ["run", "build"],
   ["run", "check:css"],
+  ["run", "check:i18n"],
   ["run", "check:size"],
 ];
 

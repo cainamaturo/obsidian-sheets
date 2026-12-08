@@ -1,4 +1,6 @@
 import { App, Menu, Modal, Setting } from "obsidian";
+import { getLocalizedFunctionName } from "../i18n/formulaAliases";
+import { getActiveLocale, t, type TranslationKey } from "../i18n/index";
 import { colIndexToLabel, coordToAddress } from "../model/address";
 import { getColumnMeta } from "../model/document";
 import {
@@ -11,16 +13,16 @@ import {
 import type { WorkbookStore } from "../state/store";
 import type { VirtualGrid } from "./VirtualGrid";
 
-const COLOR_LABELS: Record<SemanticColor, string> = {
-  red: "Red",
-  orange: "Orange",
-  yellow: "Yellow",
-  green: "Green",
-  cyan: "Cyan",
-  blue: "Blue",
-  purple: "Purple",
-  pink: "Pink",
-  muted: "Muted",
+const COLOR_KEYS: Record<SemanticColor, TranslationKey> = {
+  red: "clr.red",
+  orange: "clr.orange",
+  yellow: "clr.yellow",
+  green: "clr.green",
+  cyan: "clr.cyan",
+  blue: "clr.blue",
+  purple: "clr.purple",
+  pink: "clr.pink",
+  muted: "clr.muted",
 };
 
 export function openCellContextMenu(
@@ -34,7 +36,7 @@ export function openCellContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Copy")
+      .setTitle(t("menu.copy"))
       .setIcon("copy")
       .onClick(() => {
         void grid.copySelectionToClipboard(false);
@@ -42,7 +44,7 @@ export function openCellContextMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Cut")
+      .setTitle(t("menu.cut"))
       .setIcon("scissors")
       .onClick(() => {
         void grid.copySelectionToClipboard(true);
@@ -50,7 +52,7 @@ export function openCellContextMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Paste")
+      .setTitle(t("menu.paste"))
       .setIcon("clipboard")
       .onClick(() => {
         void grid.pasteFromClipboard();
@@ -58,7 +60,7 @@ export function openCellContextMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Copy as Markdown table")
+      .setTitle(t("menu.copyMd"))
       .setIcon("file-text")
       .onClick(onCopyMarkdown),
   );
@@ -67,19 +69,19 @@ export function openCellContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Insert row above")
+      .setTitle(t("menu.insRowAbove"))
       .setIcon("arrow-up-to-line")
       .onClick(() => store.insertRows(coord.row, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Insert row below")
+      .setTitle(t("menu.insRowBelow"))
       .setIcon("arrow-down-to-line")
       .onClick(() => store.insertRows(coord.row + 1, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Delete row")
+      .setTitle(t("menu.delRow"))
       .setIcon("trash-2")
       .onClick(() => store.deleteRows(coord.row, 1)),
   );
@@ -88,19 +90,19 @@ export function openCellContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Insert column left")
+      .setTitle(t("menu.insColLeft"))
       .setIcon("arrow-left-to-line")
       .onClick(() => store.insertCols(coord.col, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Insert column right")
+      .setTitle(t("menu.insColRight"))
       .setIcon("arrow-right-to-line")
       .onClick(() => store.insertCols(coord.col + 1, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Delete column")
+      .setTitle(t("menu.delCol"))
       .setIcon("trash-2")
       .onClick(() => store.deleteCols(coord.col, 1)),
   );
@@ -109,13 +111,13 @@ export function openCellContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Clear values")
+      .setTitle(t("menu.clearVal"))
       .setIcon("eraser")
       .onClick(() => store.clearRange(undefined, { clearStyles: false })),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Clear formatting")
+      .setTitle(t("menu.clearFmt"))
       .setIcon("remove-formatting")
       .onClick(() => store.updateRangeStyle(() => undefined)),
   );
@@ -136,19 +138,19 @@ export function openColumnContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle(`Sort column ${label} ascending`)
+      .setTitle(t("menu.sortAsc", { col: label }))
       .setIcon("arrow-up-a-z")
       .onClick(() => store.sortByColumn(col, "asc")),
   );
   menu.addItem((item) =>
     item
-      .setTitle(`Sort column ${label} descending`)
+      .setTitle(t("menu.sortDesc", { col: label }))
       .setIcon("arrow-down-z-a")
       .onClick(() => store.sortByColumn(col, "desc")),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Auto-fit width")
+      .setTitle(t("menu.autoFit"))
       .setIcon("move-horizontal")
       .onClick(() => grid.autoFitColumn(col)),
   );
@@ -156,15 +158,21 @@ export function openColumnContextMenu(
   menu.addSeparator();
 
   const formats: Array<{ title: string; format: CellFormat | undefined }> = [
-    { title: "Format: auto", format: undefined },
-    { title: "Format: number", format: { type: "number", decimals: defaultDecimals } },
+    { title: t("menu.fmtPrefix", { label: t("fmt.auto") }), format: undefined },
     {
-      title: `Format: currency (${defaultCurrency})`,
+      title: t("menu.fmtPrefix", { label: t("fmt.num") }),
+      format: { type: "number", decimals: defaultDecimals },
+    },
+    {
+      title: t("menu.fmtPrefix", { label: t("fmt.curr", { code: defaultCurrency }) }),
       format: { type: "currency", currency: defaultCurrency, decimals: defaultDecimals },
     },
-    { title: "Format: percent", format: { type: "percent", decimals: 1 } },
-    { title: "Format: date", format: { type: "date" } },
-    { title: "Format: plain text", format: { type: "text" } },
+    {
+      title: t("menu.fmtPrefix", { label: t("fmt.pct") }),
+      format: { type: "percent", decimals: 1 },
+    },
+    { title: t("menu.fmtPrefix", { label: t("fmt.date") }), format: { type: "date" } },
+    { title: t("menu.fmtPrefix", { label: t("fmt.text") }), format: { type: "text" } },
   ];
 
   const curFmt = getColumnMeta(store.getActiveSheet(), col)?.format?.type ?? "auto";
@@ -181,9 +189,9 @@ export function openColumnContextMenu(
   menu.addSeparator();
 
   const aligns: Array<{ title: string; align: CellAlign }> = [
-    { title: "Align left", align: "left" },
-    { title: "Align center", align: "center" },
-    { title: "Align right", align: "right" },
+    { title: t("tb.alignL"), align: "left" },
+    { title: t("tb.alignC"), align: "center" },
+    { title: t("tb.alignR"), align: "right" },
   ];
   for (const a of aligns) {
     menu.addItem((item) =>
@@ -195,19 +203,19 @@ export function openColumnContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Insert column left")
+      .setTitle(t("menu.insColLeft"))
       .setIcon("arrow-left-to-line")
       .onClick(() => store.insertCols(col, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Insert column right")
+      .setTitle(t("menu.insColRight"))
       .setIcon("arrow-right-to-line")
       .onClick(() => store.insertCols(col + 1, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Delete column")
+      .setTitle(t("menu.delCol"))
       .setIcon("trash-2")
       .onClick(() => store.deleteCols(col, 1)),
   );
@@ -225,13 +233,13 @@ export function openRowContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Insert row above")
+      .setTitle(t("menu.insRowAbove"))
       .setIcon("arrow-up-to-line")
       .onClick(() => store.insertRows(row, 1)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Insert row below")
+      .setTitle(t("menu.insRowBelow"))
       .setIcon("arrow-down-to-line")
       .onClick(() => store.insertRows(row + 1, 1)),
   );
@@ -240,14 +248,14 @@ export function openRowContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle(`Freeze up to row ${row + 1}`)
+      .setTitle(t("menu.freezeTo", { row: row + 1 }))
       .setIcon("pin")
       .onClick(() => store.setFrozen(row + 1, undefined)),
   );
   if (sheet.frozenRows && sheet.frozenRows > 0) {
     menu.addItem((item) =>
       item
-        .setTitle("Unfreeze rows")
+        .setTitle(t("menu.unfreeze"))
         .setIcon("pin-off")
         .onClick(() => store.setFrozen(0, undefined)),
     );
@@ -257,7 +265,7 @@ export function openRowContextMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Delete row")
+      .setTitle(t("menu.delRow"))
       .setIcon("trash-2")
       .onClick(() => store.deleteRows(row, 1)),
   );
@@ -287,19 +295,19 @@ export function openFormatMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Automatic")
+      .setTitle(t("fmt.auto"))
       .setChecked(curType === "auto")
       .onClick(() => setFmt(undefined)),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Number")
+      .setTitle(t("fmt.num"))
       .setChecked(curType === "number")
       .onClick(() => setFmt({ type: "number", decimals: defaultDecimals })),
   );
   menu.addItem((item) =>
     item
-      .setTitle(`Currency (${defaultCurrency})`)
+      .setTitle(t("fmt.curr", { code: defaultCurrency }))
       .setChecked(curType === "currency")
       .onClick(() =>
         setFmt({
@@ -311,19 +319,19 @@ export function openFormatMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Percent")
+      .setTitle(t("fmt.pct"))
       .setChecked(curType === "percent")
       .onClick(() => setFmt({ type: "percent", decimals: 1 })),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Date")
+      .setTitle(t("fmt.date"))
       .setChecked(curType === "date")
       .onClick(() => setFmt({ type: "date" })),
   );
   menu.addItem((item) =>
     item
-      .setTitle("Plain text")
+      .setTitle(t("fmt.text"))
       .setChecked(curType === "text")
       .onClick(() => setFmt({ type: "text" })),
   );
@@ -332,7 +340,7 @@ export function openFormatMenu(
 
   menu.addItem((item) =>
     item
-      .setTitle("Increase decimal places")
+      .setTitle(t("fmt.incDec"))
       .setIcon("plus")
       .onClick(() => {
         store.updateRangeStyle((s) => {
@@ -344,7 +352,7 @@ export function openFormatMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Decrease decimal places")
+      .setTitle(t("fmt.decDec"))
       .setIcon("minus")
       .onClick(() => {
         store.updateRangeStyle((s) => {
@@ -365,7 +373,7 @@ export function openColorMenu(evt: MouseEvent, store: WorkbookStore): void {
 
   menu.addItem((item) =>
     item
-      .setTitle("Default background")
+      .setTitle(t("clr.defBg"))
       .setChecked(curBg === undefined)
       .onClick(() => {
         store.updateRangeStyle((s) => {
@@ -381,7 +389,7 @@ export function openColorMenu(evt: MouseEvent, store: WorkbookStore): void {
   for (const color of SEMANTIC_COLORS) {
     menu.addItem((item) =>
       item
-        .setTitle(COLOR_LABELS[color])
+        .setTitle(t(COLOR_KEYS[color]))
         .setChecked(curBg === color)
         .onClick(() => {
           store.updateRangeStyle((s) => ({ ...(s ?? {}), bg: color }));
@@ -405,7 +413,7 @@ export function openSheetTabMenu(
   const menu = new Menu();
   menu.addItem((item) =>
     item
-      .setTitle("Rename sheet")
+      .setTitle(t("menu.renameSheet"))
       .setIcon("pencil")
       .onClick(() => {
         new SheetRenameModal(app, sheet.name, (nextName) => {
@@ -415,7 +423,7 @@ export function openSheetTabMenu(
   );
   menu.addItem((item) =>
     item
-      .setTitle("Duplicate sheet")
+      .setTitle(t("menu.dupSheet"))
       .setIcon("copy")
       .onClick(() => {
         store.duplicateSheet(sheetId);
@@ -426,7 +434,7 @@ export function openSheetTabMenu(
     menu.addSeparator();
     menu.addItem((item) =>
       item
-        .setTitle("Delete sheet")
+        .setTitle(t("menu.delSheet"))
         .setIcon("trash-2")
         .onClick(() => {
           store.deleteSheet(sheetId);
@@ -441,11 +449,14 @@ export function openSheetTabMenu(
  * Inserts a smart =SUM(...) formula for the contiguous numeric cells above
  * the active cell (or below the selected range if multiple rows are selected).
  */
-export function insertAutoSum(store: WorkbookStore, grid: VirtualGrid): void {
+export function insertAutoSum(
+  store: WorkbookStore,
+  grid: VirtualGrid,
+  localizedFormulas = false,
+): void {
   const sheet = store.getActiveSheet();
   const sel = store.getSelection();
 
-  // If user selected multiple rows in a column, place SUM right below the selection
   if (sel.end.row > sel.start.row) {
     const targetRow = sel.end.row + 1;
     for (let c = sel.start.col; c <= sel.end.col; c++) {
@@ -458,7 +469,6 @@ export function insertAutoSum(store: WorkbookStore, grid: VirtualGrid): void {
     return;
   }
 
-  // Otherwise scan upward for contiguous numeric cells above active cell
   const active = store.getActiveCell();
   let top = active.row - 1;
   while (top >= 0 && typeof store.getEvaluatedValue(top, active.col, sheet) === "number") {
@@ -471,8 +481,8 @@ export function insertAutoSum(store: WorkbookStore, grid: VirtualGrid): void {
     const endAddr = coordToAddress(active.row - 1, active.col);
     store.setCellRaw(active.row, active.col, `=SUM(${startAddr}:${endAddr})`);
   } else {
-    // No numbers above yet — open formula editor ready for user to pick range
-    grid.startEdit(active, "=SUM(");
+    const fnName = getLocalizedFunctionName("SUM", getActiveLocale(), localizedFormulas);
+    grid.startEdit(active, `=${fnName}(`);
   }
 }
 
@@ -491,9 +501,9 @@ export class SheetRenameModal extends Modal {
   override onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.setTitle("Rename sheet");
+    this.setTitle(t("menu.renameSheet"));
 
-    new Setting(contentEl).setName("Sheet name").addText((text) => {
+    new Setting(contentEl).setName(t("menu.sheetName")).addText((text) => {
       text.setValue(this.value).onChange((v) => {
         this.value = v;
       });
@@ -512,12 +522,12 @@ export class SheetRenameModal extends Modal {
     new Setting(contentEl)
       .addButton((btn) =>
         btn
-          .setButtonText("Save")
+          .setButtonText(t("menu.save"))
           .setCta()
           .onClick(() => this.submit()),
       )
       .addButton((btn) =>
-        btn.setButtonText("Cancel").onClick(() => this.close()),
+        btn.setButtonText(t("menu.cancel")).onClick(() => this.close()),
       );
   }
 

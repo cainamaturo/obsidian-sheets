@@ -1,5 +1,12 @@
 import { Component, setIcon } from "obsidian";
-import { FUNCTION_CATALOG, type FunctionDoc } from "../formula/functions";
+import type { FunctionDoc } from "../formula/functions";
+import {
+  canonicalizeFormula,
+  getLocalizedFunctionCatalog,
+  localizeFormula,
+} from "../i18n/formulaAliases";
+import { getActiveLocale, t } from "../i18n/index";
+import { getLocaleMeta } from "../i18n/localeMeta";
 import { formatRangeAddress } from "../model/address";
 import type { WorkbookStore } from "../state/store";
 import type { VirtualGrid } from "./VirtualGrid";
@@ -15,13 +22,14 @@ export class FormulaBar extends Component {
     containerEl: HTMLElement,
     private readonly store: WorkbookStore,
     private readonly grid: VirtualGrid,
+    private readonly isLocalizedFormulas: () => boolean = () => false,
   ) {
     super();
     this.barEl = containerEl.createDiv({ cls: "os-formula-bar" });
     this.addrEl = this.barEl.createDiv({
       cls: "os-addr-badge",
       text: "A1",
-      attr: { "aria-label": "Selected cell address" },
+      attr: { "aria-label": t("bar.addr") },
     });
     const fxEl = this.barEl.createSpan({
       cls: "os-fx-badge",
@@ -32,8 +40,8 @@ export class FormulaBar extends Component {
       type: "text",
       cls: "os-formula-input",
       attr: {
-        placeholder: "Enter value or formula",
-        "aria-label": "Formula bar",
+        placeholder: t("bar.fxPh"),
+        "aria-label": t("bar.fxAria"),
         autocomplete: "off",
         spellcheck: "false",
       },
@@ -72,7 +80,15 @@ export class FormulaBar extends Component {
           this.grid.commitEdit("down");
         } else {
           const active = this.store.getActiveCell();
-          this.store.setCellRaw(active.row, active.col, this.inputEl.value);
+          const loc = getActiveLocale();
+          const rawVal = this.inputEl.value;
+          const canonical =
+            this.isLocalizedFormulas() && rawVal.trimStart().startsWith("=")
+              ? canonicalizeFormula(rawVal, loc)
+              : rawVal;
+          this.store.setCellRaw(active.row, active.col, canonical, {
+            decimalSep: getLocaleMeta(loc).decimalSep,
+          });
           this.grid.focus();
         }
         this.hideHint();
@@ -100,6 +116,12 @@ export class FormulaBar extends Component {
     });
   }
 
+  refreshDisplay(): void {
+    if (!this.grid.isCurrentlyEditing()) {
+      this.syncFromSelection();
+    }
+  }
+
   onGridEditStateChange(editing: { active: boolean; value: string }): void {
     this.syncingFromGrid = true;
     if (editing.active) {
@@ -124,7 +146,11 @@ export class FormulaBar extends Component {
     const sel = this.store.getSelection();
     const active = this.store.getActiveCell();
     this.addrEl.setText(formatRangeAddress(sel));
-    this.inputEl.value = this.store.getRawInputText(active.row, active.col);
+    const raw = this.store.getRawInputText(active.row, active.col);
+    this.inputEl.value =
+      this.isLocalizedFormulas() && raw.startsWith("=")
+        ? localizeFormula(raw, getActiveLocale())
+        : raw;
   }
 
   private updateFunctionHint(value: string): void {
@@ -134,30 +160,35 @@ export class FormulaBar extends Component {
       return;
     }
 
-    // Match the last function token being typed, e.g. "=SUM(" or "=AV"
-    const match = /([A-Za-z]+)\(?[^()]*$/.exec(trimmed);
+    // Match the last function token being typed (supports Unicode & dotted names)
+    const match = /([\p{L}.]+)\(?[^()]*$/u.exec(trimmed);
     if (!match || !match[1]) {
       this.hideHint();
       return;
     }
 
     const prefix = match[1].toUpperCase();
-    const matches = FUNCTION_CATALOG.filter((fn) =>
-      fn.name.startsWith(prefix),
-    ).slice(0, 4);
+    const catalog = getLocalizedFunctionCatalog(
+      getActiveLocale(),
+      this.isLocalizedFormulas(),
+    );
+    const matches = catalog
+      .filter((fn) => fn.name.toUpperCase().startsWith(prefix))
+      .slice(0, 4);
 
     if (matches.length === 0) {
       this.hideHint();
       return;
     }
 
-    this.renderHints(matches, prefix);
+    this.renderHints(matches, match[1]);
   }
 
   private renderHints(docs: FunctionDoc[], prefix: string): void {
     this.hintEl.empty();
     this.hintEl.removeClass("os-hidden");
 
+    const escaped = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     for (const doc of docs) {
       const chip = this.hintEl.createEl("button", {
         cls: "os-fn-chip",
@@ -168,10 +199,7 @@ export class FormulaBar extends Component {
       chip.addEventListener("mousedown", (evt) => {
         evt.preventDefault();
         const cur = this.inputEl.value;
-        const replaced = cur.replace(
-          new RegExp(`${prefix}$`, "i"),
-          `${doc.name}(`,
-        );
+        const replaced = cur.replace(new RegExp(`${escaped}$`, "i"), `${doc.name}(`);
         this.inputEl.value = replaced;
         this.grid.setEditingValueFromExternal(replaced);
         this.inputEl.focus();
