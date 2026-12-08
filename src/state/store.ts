@@ -7,6 +7,7 @@ import { parseCellInput } from "../format/parser";
 import { compareValues } from "../formula/functions";
 import { FormulaEngine, type CellRefKey } from "../formula/graph";
 import {
+  remapIndexOnMove,
   rewriteFormulaForStructuralChange,
   shiftFormulaReferences,
   type StructuralChange,
@@ -983,6 +984,171 @@ export class WorkbookStore {
       });
       this.clampSelection();
     });
+  }
+
+  moveRows(fromStart: number, count: number, toIndex: number): void {
+    const sheet = this.getActiveSheet();
+    if (count <= 0) return;
+    const start = clamp(fromStart, 0, sheet.rowCount - 1);
+    const actualCount = Math.min(count, sheet.rowCount - start);
+    const target = clamp(toIndex, 0, sheet.rowCount);
+    if (target >= start && target <= start + actualCount) return;
+
+    this.runStructuralMutation(() => {
+      const nextCells: Record<string, CellData> = {};
+      for (const [addr, cell] of Object.entries(sheet.cells)) {
+        const coord = addressToCoord(addr);
+        if (!coord) continue;
+        const nextRow = remapIndexOnMove(coord.row, start, actualCount, target);
+        nextCells[coordToAddress(nextRow, coord.col)] = cell;
+      }
+      sheet.cells = nextCells;
+
+      if (sheet.rows) {
+        const nextRows: SheetData["rows"] = {};
+        for (const [k, meta] of Object.entries(sheet.rows)) {
+          const r = Number.parseInt(k, 10);
+          const nextR = remapIndexOnMove(r, start, actualCount, target);
+          nextRows[String(nextR)] = meta;
+        }
+        sheet.rows = nextRows;
+      }
+
+      this.rewriteAllWorkbookFormulas({
+        kind: "move-rows",
+        sheetName: sheet.name,
+        fromStart: start,
+        count: actualCount,
+        toIndex: target,
+      });
+
+      const destStart = target < start ? target : target - actualCount;
+      this.activeCell = { row: destStart, col: 0 };
+      this.selection = {
+        start: { row: destStart, col: 0 },
+        end: { row: destStart + actualCount - 1, col: sheet.colCount - 1 },
+      };
+    });
+  }
+
+  moveCols(fromStart: number, count: number, toIndex: number): void {
+    const sheet = this.getActiveSheet();
+    if (count <= 0) return;
+    const start = clamp(fromStart, 0, sheet.colCount - 1);
+    const actualCount = Math.min(count, sheet.colCount - start);
+    const target = clamp(toIndex, 0, sheet.colCount);
+    if (target >= start && target <= start + actualCount) return;
+
+    this.runStructuralMutation(() => {
+      const nextCells: Record<string, CellData> = {};
+      for (const [addr, cell] of Object.entries(sheet.cells)) {
+        const coord = addressToCoord(addr);
+        if (!coord) continue;
+        const nextCol = remapIndexOnMove(coord.col, start, actualCount, target);
+        nextCells[coordToAddress(coord.row, nextCol)] = cell;
+      }
+      sheet.cells = nextCells;
+
+      if (sheet.columns) {
+        const nextCols: SheetData["columns"] = {};
+        for (const [k, meta] of Object.entries(sheet.columns)) {
+          const c = Number.parseInt(k, 10);
+          const nextC = remapIndexOnMove(c, start, actualCount, target);
+          nextCols[String(nextC)] = meta;
+        }
+        sheet.columns = nextCols;
+      }
+
+      this.rewriteAllWorkbookFormulas({
+        kind: "move-cols",
+        sheetName: sheet.name,
+        fromStart: start,
+        count: actualCount,
+        toIndex: target,
+      });
+
+      const destStart = target < start ? target : target - actualCount;
+      this.activeCell = { row: 0, col: destStart };
+      this.selection = {
+        start: { row: 0, col: destStart },
+        end: { row: sheet.rowCount - 1, col: destStart + actualCount - 1 },
+      };
+    });
+  }
+
+  moveRange(source: CellRange, destTopLeft: CellCoord): void {
+    const sheet = this.getActiveSheet();
+    const src = normalizeRange(source);
+    const rows = src.end.row - src.start.row + 1;
+    const cols = src.end.col - src.start.col + 1;
+    const destRow = clamp(destTopLeft.row, 0, Math.max(0, sheet.rowCount - rows));
+    const destCol = clamp(destTopLeft.col, 0, Math.max(0, sheet.colCount - cols));
+    if (destRow === src.start.row && destCol === src.start.col) return;
+
+    const beforeSel = this.captureSelection();
+    const snapshot: Array<Array<CellData | undefined>> = [];
+    for (let r = 0; r < rows; r++) {
+      const rowList: Array<CellData | undefined> = [];
+      for (let c = 0; c < cols; c++) {
+        rowList.push(cloneCell(getCell(sheet, src.start.row + r, src.start.col + c)));
+      }
+      snapshot.push(rowList);
+    }
+
+    const touched = new Map<string, { row: number; col: number; before: CellData | undefined }>();
+    const recordBefore = (r: number, c: number): void => {
+      const key = `${r},${c}`;
+      if (!touched.has(key)) {
+        touched.set(key, { row: r, col: c, before: cloneCell(getCell(sheet, r, c)) });
+      }
+    };
+
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        recordBefore(src.start.row + r, src.start.col + c);
+        setCell(sheet, src.start.row + r, src.start.col + c, undefined);
+      }
+    }
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const nr = destRow + r;
+        const nc = destCol + c;
+        recordBefore(nr, nc);
+        setCell(sheet, nr, nc, cloneCell(snapshot[r]?.[c]));
+      }
+    }
+
+    const deltas: CellDelta[] = [];
+    const changed: CellRefKey[] = [];
+    for (const item of touched.values()) {
+      const after = cloneCell(getCell(sheet, item.row, item.col));
+      if (cellsEqual(item.before, after)) continue;
+      deltas.push({
+        sheetId: sheet.id,
+        row: item.row,
+        col: item.col,
+        before: item.before,
+        after,
+      });
+      changed.push({ sheetId: sheet.id, row: item.row, col: item.col });
+    }
+
+    if (deltas.length === 0) return;
+
+    this.activeCell = { row: destRow, col: destCol };
+    this.selection = {
+      start: { row: destRow, col: destCol },
+      end: { row: destRow + rows - 1, col: destCol + cols - 1 },
+    };
+    this.history.push({
+      kind: "cells",
+      deltas,
+      beforeSelection: beforeSel,
+      afterSelection: this.captureSelection(),
+    });
+    this.dirty = true;
+    const affected = this.engine.invalidateCells(this.workbook, changed);
+    this.emit({ type: "cells", affectedCells: affected });
   }
 
   sortByColumn(

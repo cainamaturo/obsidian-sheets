@@ -105,7 +105,50 @@ export type StructuralChange =
   | { kind: "delete-rows"; sheetName: string; atRow: number; count: number }
   | { kind: "insert-cols"; sheetName: string; atCol: number; count: number }
   | { kind: "delete-cols"; sheetName: string; atCol: number; count: number }
+  | {
+      kind: "move-rows";
+      sheetName: string;
+      fromStart: number;
+      count: number;
+      toIndex: number;
+    }
+  | {
+      kind: "move-cols";
+      sheetName: string;
+      fromStart: number;
+      count: number;
+      toIndex: number;
+    }
   | { kind: "rename-sheet"; oldName: string; newName: string };
+
+/**
+ * Remaps a 0-based index when moving `[fromStart .. fromStart + count - 1]`
+ * to insertion boundary `toIndex` (expressed in pre-move index space).
+ */
+export function remapIndexOnMove(
+  idx: number,
+  fromStart: number,
+  count: number,
+  toIndex: number,
+): number {
+  const fromEnd = fromStart + count - 1;
+  if (toIndex >= fromStart && toIndex <= fromStart + count) {
+    return idx;
+  }
+  if (toIndex < fromStart) {
+    if (idx >= fromStart && idx <= fromEnd) return toIndex + (idx - fromStart);
+    if (idx >= toIndex && idx < fromStart) return idx + count;
+    return idx;
+  }
+  // Moving forward: toIndex > fromStart + count
+  if (idx >= fromStart && idx <= fromEnd) {
+    return toIndex - count + (idx - fromStart);
+  }
+  if (idx > fromEnd && idx < toIndex) {
+    return idx - count;
+  }
+  return idx;
+}
 
 /**
  * Shift relative cell/range references in a formula for copy/paste or drag-fill.
@@ -234,6 +277,30 @@ export function rewriteFormulaForStructuralChange(
           return { ...node, col: node.col - change.count };
         }
       }
+      if (change.kind === "move-rows") {
+        const nextRow = remapIndexOnMove(
+          node.row,
+          change.fromStart,
+          change.count,
+          change.toIndex,
+        );
+        if (nextRow !== node.row) {
+          changed = true;
+          return { ...node, row: nextRow };
+        }
+      }
+      if (change.kind === "move-cols") {
+        const nextCol = remapIndexOnMove(
+          node.col,
+          change.fromStart,
+          change.count,
+          change.toIndex,
+        );
+        if (nextCol !== node.col) {
+          changed = true;
+          return { ...node, col: nextCol };
+        }
+      }
       return node;
     }
 
@@ -301,6 +368,54 @@ export function rewriteFormulaForStructuralChange(
         if (res.start !== node.startCol || res.end !== node.endCol) {
           changed = true;
           return { ...node, startCol: res.start, endCol: res.end };
+        }
+      }
+      if (change.kind === "move-rows") {
+        const nextStart =
+          node.startRow !== null
+            ? remapIndexOnMove(
+                node.startRow,
+                change.fromStart,
+                change.count,
+                change.toIndex,
+              )
+            : null;
+        const nextEnd =
+          node.endRow !== null
+            ? remapIndexOnMove(
+                node.endRow,
+                change.fromStart,
+                change.count,
+                change.toIndex,
+              )
+            : null;
+        if (nextStart !== node.startRow || nextEnd !== node.endRow) {
+          changed = true;
+          return { ...node, startRow: nextStart, endRow: nextEnd };
+        }
+      }
+      if (change.kind === "move-cols") {
+        const nextStart =
+          node.startCol !== null
+            ? remapIndexOnMove(
+                node.startCol,
+                change.fromStart,
+                change.count,
+                change.toIndex,
+              )
+            : null;
+        const nextEnd =
+          node.endCol !== null
+            ? remapIndexOnMove(
+                node.endCol,
+                change.fromStart,
+                change.count,
+                change.toIndex,
+              )
+            : null;
+        if (nextStart !== node.startCol || nextEnd !== node.endCol) {
+          changed = true;
+          return { ...node, startCol: nextStart, endCol: nextEnd };
         }
       }
       return node;

@@ -134,4 +134,43 @@ describe("WorkbookStore and undo/redo history", () => {
     store.undo();
     expect(store.getCellData(0, 0)?.s?.borders?.top?.style).toBe("medium");
   });
+
+  it("reorders rows, columns, and cell ranges while rewriting formulas and preserving undo", () => {
+    const store = new WorkbookStore(createEmptyWorkbook());
+    store.setCellRaw(0, 0, "A");
+    store.setCellRaw(0, 1, "B");
+    store.setCellRaw(0, 2, "C");
+    store.setCellRaw(1, 0, "10");
+    store.setCellRaw(1, 1, "20");
+    store.setCellRaw(1, 2, "=A2+B2");
+    store.setColumnWidth(0, 200);
+
+    // Move column A (index 0) after column B (toIndex = 2)
+    store.moveCols(0, 1, 2);
+    expect(store.getEvaluatedValue(0, 0)).toBe("B");
+    expect(store.getEvaluatedValue(0, 1)).toBe("A");
+    expect(store.getActiveSheet().columns?.["1"]?.width).toBe(200);
+    expect(store.getRawInputText(1, 2)).toBe("=B2+A2");
+    expect(store.getEvaluatedValue(1, 2)).toBe(30);
+
+    store.undo();
+    expect(store.getEvaluatedValue(0, 0)).toBe("A");
+    expect(store.getRawInputText(1, 2)).toBe("=A2+B2");
+
+    // Move rows: move row 1 above row 0
+    store.moveRows(1, 1, 0);
+    expect(store.getEvaluatedValue(0, 0)).toBe(10);
+    expect(store.getEvaluatedValue(1, 0)).toBe("A");
+    expect(store.getEvaluatedValue(0, 2)).toBe(30);
+
+    store.undo();
+    // Move cell range
+    store.moveRange(
+      { start: { row: 1, col: 0 }, end: { row: 1, col: 1 } },
+      { row: 3, col: 0 },
+    );
+    expect(store.getEvaluatedValue(1, 0)).toBeNull();
+    expect(store.getEvaluatedValue(3, 0)).toBe(10);
+    expect(store.getEvaluatedValue(3, 1)).toBe(20);
+  });
 });

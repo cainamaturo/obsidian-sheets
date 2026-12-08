@@ -1043,6 +1043,59 @@
   z-index: 28;
 }
 
+.os-drop-col-line {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  transform: translate3d(var(--os-x, 0px), 0, 0);
+  background-color: var(--os-accent);
+  pointer-events: none;
+  z-index: 32;
+}
+
+.os-drop-row-line {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 3px;
+  transform: translate3d(0, var(--os-y, 0px), 0);
+  background-color: var(--os-accent);
+  pointer-events: none;
+  z-index: 32;
+}
+
+.os-move-preview {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 0px);
+  block-size: var(--os-h, 0px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  border: 2px dashed var(--os-accent);
+  background-color: var(--os-accent-tint);
+  pointer-events: none;
+  z-index: 16;
+}
+
+.os-move-handle {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline: 6px;
+  block-size: 7px;
+  pointer-events: auto;
+  cursor: grab;
+}
+
+.os-header-draggable {
+  cursor: grab;
+}
+
+.os-is-dragging,
+.os-is-dragging .os-header-draggable {
+  cursor: grabbing;
+}
+
 .os-add-col-btn {
   position: absolute;
   inset-block-start: 0;

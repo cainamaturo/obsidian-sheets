@@ -65,6 +65,10 @@ export class VirtualGrid extends Component {
   private fillHandleEl: HTMLElement;
   private fillPreviewEl: HTMLElement;
   private resizeGuideEl: HTMLElement;
+  private dropColLineEl: HTMLElement;
+  private dropRowLineEl: HTMLElement;
+  private movePreviewEl: HTMLElement;
+  private moveHandleEl: HTMLElement;
   private addColBtnEl: HTMLButtonElement;
   private addRowBtnEl: HTMLButtonElement;
   private editorEl: HTMLInputElement;
@@ -85,7 +89,22 @@ export class VirtualGrid extends Component {
   private editOriginalValue = "";
 
   // Pointer drag state
-  private dragMode: "none" | "select" | "resize-col" | "fill" | "formula-pick" = "none";
+  private dragMode:
+    | "none"
+    | "select"
+    | "select-cols"
+    | "select-rows"
+    | "move-cols"
+    | "move-rows"
+    | "move-cells"
+    | "resize-col"
+    | "fill"
+    | "formula-pick" = "none";
+  private dragMoveRange: { start: number; count: number } | null = null;
+  private dragDropIndex = -1;
+  private dragCellMoveSource: CellRange | null = null;
+  private dragCellMoveOffset: CellCoord = { row: 0, col: 0 };
+  private dragCellMoveDest: CellCoord | null = null;
   private formulaPickStart: CellCoord | null = null;
   private formulaPickInsertRange: { start: number; end: number } | null = null;
   private dragResizeCol = -1;
@@ -142,8 +161,15 @@ export class VirtualGrid extends Component {
     this.refHighlightsEl = this.sizerEl.createDiv({ cls: "os-ref-highlights" });
     this.selectionEl = this.sizerEl.createDiv({ cls: "os-selection-box os-hidden" });
     this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
+    this.movePreviewEl = this.sizerEl.createDiv({ cls: "os-move-preview os-hidden" });
     this.resizeGuideEl = this.sizerEl.createDiv({ cls: "os-col-resize-guide os-hidden" });
+    this.dropColLineEl = this.sizerEl.createDiv({ cls: "os-drop-col-line os-hidden" });
+    this.dropRowLineEl = this.sizerEl.createDiv({ cls: "os-drop-row-line os-hidden" });
     this.activeBoxEl = this.sizerEl.createDiv({ cls: "os-active-box" });
+    this.moveHandleEl = this.activeBoxEl.createDiv({
+      cls: "os-move-handle",
+      attr: { "aria-hidden": "true" },
+    });
     this.fillHandleEl = this.activeBoxEl.createDiv({
       cls: "os-fill-handle",
       attr: { "aria-hidden": "true" },
@@ -624,6 +650,18 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    // Move-cells handle drag (top border strip of active selection)
+    if (target === this.moveHandleEl) {
+      evt.preventDefault();
+      const sel = this.store.getSelection();
+      this.dragMode = "move-cells";
+      this.dragCellMoveSource = sel;
+      this.dragCellMoveOffset = { row: 0, col: 0 };
+      this.dragCellMoveDest = { ...sel.start };
+      this.updateMoveCellsPreview();
+      return;
+    }
+
     // Fill handle drag
     if (target === this.fillHandleEl) {
       evt.preventDefault();
@@ -649,25 +687,67 @@ export class VirtualGrid extends Component {
       return;
     }
 
-    // Column header click
+    // Column header click: drag unselected -> select multiple cols; drag selected -> reorder cols
     const colHdr = target.closest(".os-col-header");
     if (colHdr) {
       const col = Number.parseInt(colHdr.getAttribute("data-col") ?? "-1", 10);
       if (col >= 0) {
+        evt.preventDefault();
         this.commitEdit();
-        this.store.selectColumn(col, evt.shiftKey);
+        const sheet = this.store.getActiveSheet();
+        const sel = this.store.getSelection();
+        const fullColsSelected =
+          sel.start.row === 0 &&
+          sel.end.row === sheet.rowCount - 1 &&
+          col >= sel.start.col &&
+          col <= sel.end.col;
+
+        if (!evt.shiftKey && fullColsSelected) {
+          this.dragMode = "move-cols";
+          this.dragMoveRange = {
+            start: sel.start.col,
+            count: sel.end.col - sel.start.col + 1,
+          };
+          this.dragDropIndex = sel.start.col;
+          this.viewportEl.addClass("os-is-dragging");
+          this.updateColDropIndicator();
+        } else {
+          this.store.selectColumn(col, evt.shiftKey);
+          this.dragMode = "select-cols";
+        }
         this.viewportEl.focus({ preventScroll: true });
       }
       return;
     }
 
-    // Row header click
+    // Row header click: drag unselected -> select multiple rows; drag selected -> reorder rows
     const rowHdr = target.closest(".os-row-header");
     if (rowHdr) {
       const row = Number.parseInt(rowHdr.getAttribute("data-row") ?? "-1", 10);
       if (row >= 0) {
+        evt.preventDefault();
         this.commitEdit();
-        this.store.selectRow(row, evt.shiftKey);
+        const sheet = this.store.getActiveSheet();
+        const sel = this.store.getSelection();
+        const fullRowsSelected =
+          sel.start.col === 0 &&
+          sel.end.col === sheet.colCount - 1 &&
+          row >= sel.start.row &&
+          row <= sel.end.row;
+
+        if (!evt.shiftKey && fullRowsSelected) {
+          this.dragMode = "move-rows";
+          this.dragMoveRange = {
+            start: sel.start.row,
+            count: sel.end.row - sel.start.row + 1,
+          };
+          this.dragDropIndex = sel.start.row;
+          this.viewportEl.addClass("os-is-dragging");
+          this.updateRowDropIndicator();
+        } else {
+          this.store.selectRow(row, evt.shiftKey);
+          this.dragMode = "select-rows";
+        }
         this.viewportEl.focus({ preventScroll: true });
       }
       return;
@@ -777,6 +857,46 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    if (this.dragMode === "select-cols") {
+      this.store.selectColumn(coord.col, true);
+      return;
+    }
+
+    if (this.dragMode === "select-rows") {
+      this.store.selectRow(coord.row, true);
+      return;
+    }
+
+    if (this.dragMode === "move-cols") {
+      const rect = this.viewportEl.getBoundingClientRect();
+      const contentX =
+        evt.clientX - rect.left + this.viewportEl.scrollLeft - this.getRowHeaderWidth();
+      this.dragDropIndex = this.nearestColBoundary(contentX);
+      this.updateColDropIndicator();
+      return;
+    }
+
+    if (this.dragMode === "move-rows") {
+      const rect = this.viewportEl.getBoundingClientRect();
+      const contentY =
+        evt.clientY - rect.top + this.viewportEl.scrollTop - this.getColHeaderHeight();
+      this.dragDropIndex = this.nearestRowBoundary(contentY);
+      this.updateRowDropIndicator();
+      return;
+    }
+
+    if (this.dragMode === "move-cells" && this.dragCellMoveSource) {
+      const sheet = this.store.getActiveSheet();
+      const rows = this.dragCellMoveSource.end.row - this.dragCellMoveSource.start.row + 1;
+      const cols = this.dragCellMoveSource.end.col - this.dragCellMoveSource.start.col + 1;
+      this.dragCellMoveDest = {
+        row: clamp(coord.row - this.dragCellMoveOffset.row, 0, Math.max(0, sheet.rowCount - rows)),
+        col: clamp(coord.col - this.dragCellMoveOffset.col, 0, Math.max(0, sheet.colCount - cols)),
+      };
+      this.updateMoveCellsPreview();
+      return;
+    }
+
     if (this.dragMode === "select") {
       this.store.extendSelectionTo(coord);
     } else if (this.dragMode === "fill" && this.dragFillSource) {
@@ -823,7 +943,30 @@ export class VirtualGrid extends Component {
       }
       return;
     }
-    if (this.dragMode === "fill" && this.dragFillSource && this.dragFillTarget) {
+    if (this.dragMode === "move-cols" && this.dragMoveRange) {
+      this.dropColLineEl.addClass("os-hidden");
+      this.viewportEl.removeClass("os-is-dragging");
+      this.store.moveCols(
+        this.dragMoveRange.start,
+        this.dragMoveRange.count,
+        this.dragDropIndex,
+      );
+    } else if (this.dragMode === "move-rows" && this.dragMoveRange) {
+      this.dropRowLineEl.addClass("os-hidden");
+      this.viewportEl.removeClass("os-is-dragging");
+      this.store.moveRows(
+        this.dragMoveRange.start,
+        this.dragMoveRange.count,
+        this.dragDropIndex,
+      );
+    } else if (
+      this.dragMode === "move-cells" &&
+      this.dragCellMoveSource &&
+      this.dragCellMoveDest
+    ) {
+      this.movePreviewEl.addClass("os-hidden");
+      this.store.moveRange(this.dragCellMoveSource, this.dragCellMoveDest);
+    } else if (this.dragMode === "fill" && this.dragFillSource && this.dragFillTarget) {
       this.fillPreviewEl.addClass("os-hidden");
       this.store.fillRange(this.dragFillSource, this.dragFillTarget);
     }
@@ -831,8 +974,89 @@ export class VirtualGrid extends Component {
     this.dragResizeCol = -1;
     this.dragFillSource = null;
     this.dragFillTarget = null;
+    this.dragMoveRange = null;
+    this.dragDropIndex = -1;
+    this.dragCellMoveSource = null;
+    this.dragCellMoveDest = null;
     this.formulaPickStart = null;
     this.formulaPickInsertRange = null;
+  }
+
+  private nearestColBoundary(contentX: number): number {
+    const sheet = this.store.getActiveSheet();
+    let best = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let c = 0; c <= sheet.colCount; c++) {
+      const d = Math.abs((this.colOffsets[c] ?? 0) - contentX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  private nearestRowBoundary(contentY: number): number {
+    const sheet = this.store.getActiveSheet();
+    let best = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let r = 0; r <= sheet.rowCount; r++) {
+      const d = Math.abs((this.rowOffsets[r] ?? 0) - contentY);
+      if (d < bestDist) {
+        bestDist = d;
+        best = r;
+      }
+    }
+    return best;
+  }
+
+  private updateColDropIndicator(): void {
+    if (this.dragDropIndex < 0) {
+      this.dropColLineEl.addClass("os-hidden");
+      return;
+    }
+    const x = this.getRowHeaderWidth() + (this.colOffsets[this.dragDropIndex] ?? 0);
+    this.dropColLineEl.removeClass("os-hidden");
+    this.dropColLineEl.setCssProps({ "--os-x": `${x}px` });
+  }
+
+  private updateRowDropIndicator(): void {
+    if (this.dragDropIndex < 0) {
+      this.dropRowLineEl.addClass("os-hidden");
+      return;
+    }
+    const y = this.getColHeaderHeight() + (this.rowOffsets[this.dragDropIndex] ?? 0);
+    this.dropRowLineEl.removeClass("os-hidden");
+    this.dropRowLineEl.setCssProps({ "--os-y": `${y}px` });
+  }
+
+  private updateMoveCellsPreview(): void {
+    if (!this.dragCellMoveSource || !this.dragCellMoveDest) {
+      this.movePreviewEl.addClass("os-hidden");
+      return;
+    }
+    const rows = this.dragCellMoveSource.end.row - this.dragCellMoveSource.start.row + 1;
+    const cols = this.dragCellMoveSource.end.col - this.dragCellMoveSource.start.col + 1;
+    const endRow = this.dragCellMoveDest.row + rows - 1;
+    const endCol = this.dragCellMoveDest.col + cols - 1;
+    const x = this.getRowHeaderWidth() + this.getColLeft(this.dragCellMoveDest.col);
+    const y = this.getColHeaderHeight() + this.getRowTop(this.dragCellMoveDest.row);
+    const w =
+      this.getColLeft(endCol) +
+      this.getColWidth(endCol) -
+      this.getColLeft(this.dragCellMoveDest.col);
+    const h =
+      this.getRowTop(endRow) +
+      this.getRowHeight(endRow) -
+      this.getRowTop(this.dragCellMoveDest.row);
+
+    this.movePreviewEl.removeClass("os-hidden");
+    this.movePreviewEl.setCssProps({
+      "--os-x": `${x}px`,
+      "--os-y": `${y}px`,
+      "--os-w": `${w}px`,
+      "--os-h": `${h}px`,
+    });
   }
 
   private applyLiveColumnResizePreview(): void {
@@ -1513,12 +1737,20 @@ export class VirtualGrid extends Component {
   }
 
   private updateHeaderHighlights(): void {
+    const sheet = this.store.getActiveSheet();
     const sel = this.store.getSelection();
+    const fullCols = sel.start.row === 0 && sel.end.row === sheet.rowCount - 1;
+    const fullRows = sel.start.col === 0 && sel.end.col === sheet.colCount - 1;
+
     for (const [col, el] of this.renderedColHeaders) {
-      el.toggleClass("os-header-active", col >= sel.start.col && col <= sel.end.col);
+      const active = col >= sel.start.col && col <= sel.end.col;
+      el.toggleClass("os-header-active", active);
+      el.toggleClass("os-header-draggable", active && fullCols);
     }
     for (const [row, el] of this.renderedRowHeaders) {
-      el.toggleClass("os-header-active", row >= sel.start.row && row <= sel.end.row);
+      const active = row >= sel.start.row && row <= sel.end.row;
+      el.toggleClass("os-header-active", active);
+      el.toggleClass("os-header-draggable", active && fullRows);
     }
   }
 
