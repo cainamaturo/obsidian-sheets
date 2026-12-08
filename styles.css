@@ -682,7 +682,7 @@
   padding: var(--size-2-2);
 }
 
-.os-pop-item {
+.os-popover button.os-pop-item {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -695,18 +695,20 @@
   background-color: transparent;
   color: var(--text-normal);
   font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
   text-align: start;
   box-shadow: none;
   cursor: pointer;
 }
 
-.os-pop-item:hover,
-.os-pop-item:focus-visible {
+.os-popover button.os-pop-item:hover,
+.os-popover button.os-pop-item:focus-visible {
   background-color: var(--background-modifier-hover);
+  box-shadow: none;
   outline: none;
 }
 
-.os-pop-item.is-selected {
+.os-popover button.os-pop-item.is-selected {
   color: var(--interactive-accent);
   font-weight: var(--font-medium);
 }

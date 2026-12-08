@@ -265,8 +265,35 @@ export class SheetToolbar extends Component {
       );
     });
 
-    // Cell borders button
-    this.borderBtn = this.makeIconBtn(textGroup, "grid-2x2", t("tb.borders"), () => {
+    // Cell borders button (crisp inline Lucide-matched 2x2 border grid SVG)
+    this.borderBtn = textGroup.createEl("button", {
+      cls: "clickable-icon os-tb-btn",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.borders"),
+        "aria-expanded": "false",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    const borderIcon = this.borderBtn.createSpan({
+      cls: "os-tb-icon",
+      attr: { "aria-hidden": "true" },
+    });
+    const borderSvg = borderIcon.createSvg("svg", {
+      attr: {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "2",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      },
+    });
+    borderSvg.createSvg("rect", { attr: { x: "3", y: "3", width: "18", height: "18", rx: "2" } });
+    borderSvg.createSvg("path", { attr: { d: "M3 12h18M12 3v18" } });
+    this.registerDomEvent(this.borderBtn, "click", () => {
       this.popovers.toggle(
         "borders",
         this.borderBtn,
@@ -296,7 +323,6 @@ export class SheetToolbar extends Component {
         { role: "group", label: t("tb.borders") },
       );
     });
-    this.borderBtn.setAttribute("aria-expanded", "false");
 
     this.addDivider("os-tb-secondary");
 

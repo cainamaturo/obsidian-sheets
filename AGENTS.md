@@ -10,15 +10,16 @@ Concise operational contract for coding agents working on `obsidian-sheets` (`ma
 
 ## 2. Architecture & Strict Layer Boundaries
 
-Pure logic modules under `src/model/`, `src/formula/`, `src/format/`, `src/io/`, `src/history/`, and `src/state/` **must never import `obsidian`, `@codemirror/*`, `electron`, or `node:*`** (enforced by ESLint `no-restricted-imports`). Keep all business logic 100% unit-testable in Node via Vitest.
+Pure logic modules under `src/model/`, `src/formula/`, `src/format/`, `src/io/`, `src/i18n/`, `src/history/`, and `src/state/` **must never import `obsidian`, `@codemirror/*`, `electron`, or `node:*`** (enforced by ESLint `no-restricted-imports`). Keep all business logic 100% unit-testable in Node via Vitest.
 
 - `src/model/` — Versioned `.sheet` JSON schema, A1 address codec, sparse document operations, legacy FortuneSheet detection.
-- `src/formula/` — Tokenizer, recursive-descent AST parser, built-in functions, range-aware DAG recalculation, cycle detection (`#CYCLE!`), AST reference rewriting. Zero `eval()` / `new Function()`.
-- `src/format/` — Cached `Intl` number/currency/percent/date formatters and smart cell input parser.
-- `src/io/` — RFC 4180 CSV, clipboard TSV, Obsidian Flavored Markdown table import/export, legacy importer.
+- `src/formula/` — Tokenizer (Unicode identifiers + `,`/`;` argument separators), recursive-descent AST parser, built-in functions, range-aware DAG recalculation, cycle detection (`#CYCLE!`), AST reference rewriting & tolerant reference extractor for live highlighting. Zero `eval()` / `new Function()`.
+- `src/format/` — Cached `Intl` number/currency/percent/date formatters, custom currency formatting, and locale-aware cell input parser (including decimal-comma support).
+- `src/io/` — RFC 4180 CSV, clipboard TSV, Obsidian Flavored Markdown table import/export, and multi-format exporters (`exporters.ts`: TSV, JSON, TXT, HTML, XLSX, ODS, ODT via `fflate`, and pure-TS PDF).
+- `src/i18n/` — Typed translation runtime (`t()`), locale fallback chains, locale metadata (`_meta.json`), localized formula aliasing (`_formulas.json`), and 73 official Obsidian locale files (`src/i18n/locales/*.json`, deflate-packed at build time via `scripts/pack-locales-plugin.mjs`).
 - `src/history/` — Bounded atomic undo/redo command stack.
-- `src/state/` — `WorkbookStore` (document + formula engine + dirty state + selection + sorting + selection summary stats).
-- `src/views/` & `src/ui/` — Obsidian `TextFileView` and `Component` subclasses (`VirtualGrid`, `SheetToolbar`, `FormulaBar`, `SheetTabs`, `MobileBar`, `EmbedRenderer`, `FindBar`).
+- `src/state/` — `WorkbookStore` (document + formula engine + dirty state + selection + sorting + drag-and-drop move ops + border presets + selection summary stats).
+- `src/views/` & `src/ui/` — Obsidian `TextFileView` (with native `onPaneMenu` + top-lane Search & Export actions) and `Component` subclasses (`VirtualGrid`, `SheetToolbar`, `Popover`, `pickers`, `FormulaBar`, `SheetTabs`, `MobileBar`, `EmbedRenderer`, `FindBar`).
 
 ## 3. Obsidian-Native UI & Runtime Policy
 
@@ -42,7 +43,7 @@ Run the full check before **every** commit (use `npm.cmd` / `npx.cmd` on Windows
 npm.cmd run check
 ```
 
-This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:size` (core code `<= 220 KB`, total `main.js <= 380 KB`, `styles.css <= 60 KB`).
+This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i18n` -> `check:size` (core code `<= 220 KB`, total `main.js <= 380 KB`, `styles.css <= 60 KB`).
 - **Versioning:** Follow SemVer `x.x.x` (`major.minor.patch`) in `package.json`, `manifest.json`, and `versions.json`.
 - **Localization discipline:** `src/i18n/locales/en.json` is the single typed source of truth for all UI strings. Whenever adding or changing keys, run `npm.cmd run sync:i18n` and ensure all locale files pass `npm.cmd run check:i18n`. Never store localized formula names in `.sheet` files on disk — always canonicalize to English before saving.
 

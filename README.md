@@ -1,19 +1,28 @@
 # Sheets for Obsidian
 
-A lightweight, zero-dependency, deeply Obsidian-native spreadsheet plugin. Designed to feel like a built-in Obsidian view alongside Tables, Properties, Canvas, and Bases—with fast virtual scrolling for large lists, practical formulas, automatic light/dark & community theme adaptation, and mobile-first touch support.
+A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like a built-in Obsidian view alongside Tables, Properties, Canvas, and Bases—with fast virtual scrolling for large lists, practical formulas, rich theme-adaptive styling, multi-format exports, automatic light/dark & community theme adaptation, full Obsidian localization, and mobile-first touch support.
 
 ## Features
 
-- **Native Obsidian aesthetic:** Uses only Obsidian CSS variables (`--table-*`, `--background-*`, `--text-*`, `--interactive-accent*`, `--color-*-rgb`), Lucide icons, and native `Menu` popovers/bottom sheets. Automatically adapts to Light mode, Dark mode, Minimal, Things, Catppuccin, Nord, and custom snippets—zero theme toggles or CSS filter hacks.
-- **Fast on long lists:** 2D virtualized DOM grid with prefix-sum indexing and range-aware incremental formula recalculation handles 10,000+ rows smoothly.
-- **Zero-dependency formula engine:** Arithmetic, comparisons, string concatenation (`&`), ranges (`A1:A500`, open column ranges `D2:D`), absolute anchors (`$B$7`), cross-sheet references (`Expenses!D2:D`), ~45 built-in functions, circular-reference detection (`#CYCLE!`), and automatic reference rewriting when inserting/deleting rows, columns, or renaming tabs.
-- **Obsidian ecosystem integration:**
+- **Native Obsidian aesthetic:** Uses only Obsidian CSS variables (`--table-*`, `--background-*`, `--text-*`, `--interactive-accent*`, `--color-*-rgb`), Lucide icons, and native Obsidian settings groups, pane menus, and popovers. Automatically adapts to Light mode, Dark mode, Minimal, Things, Catppuccin, Nord, and custom snippets—zero theme toggles or CSS filter hacks.
+- **Fast on long lists:** 2D virtualized DOM grid with prefix-sum indexing, 60 fps live column resize preview, and range-aware incremental formula recalculation handles 10,000+ rows smoothly.
+- **Rich styling & layout:**
+  - Toggle popovers for text color and cell fill with Obsidian semantic swatches, active indicator bars, recent colors, and custom hex/color wheel.
+  - Cell borders popover with 10 placement presets (all, inner, horizontal, vertical, outer, individual sides, clear), 5 line styles (thin, medium, dashed, dotted, double), and border color.
+  - Font size picker, bold/italic/strikethrough, alignment, and 3-state text wrapping (`overflow` → `wrap` → `clip`).
+  - Quick `+` buttons next to the last row and column headers, plus Google Sheets-style drag-and-drop reordering for rows, columns, and cell ranges (with automatic formula reference updates).
+  - Granular **Interface elements** toggles in Settings (show/hide toolbar, formula bar, sheet tabs, selection summary, gridlines, column/row headers, quick add buttons, mobile bar).
+- **Practical formula engine:** Arithmetic, comparisons, string concatenation (`&`), ranges (`A1:A500`, open column ranges `D2:D`), absolute anchors (`$B$7`), cross-sheet references (`Expenses!D2:D`), ~45 built-in functions, live multi-color reference highlighting & click/drag range picking while editing formulas, circular-reference detection (`#CYCLE!`), and automatic reference rewriting when moving, inserting, or deleting rows/columns.
+- **Obsidian ecosystem & multi-format export:**
   - Clickable `[[wikilinks]]` (with hover preview) and Markdown/URL links inside cells.
   - Embed sheets directly in notes with `![[Expenses.sheet]]`, `![[Expenses.sheet#Summary]]`, or `![[Expenses.sheet#Summary!A1:C6]]` in both Reading View and Live Preview.
-  - Convert any Markdown table into a `.sheet` file, or export any sheet/selection to Markdown tables (`.md`), CSV (`.csv`), or Excel/Google Sheets clipboard TSV.
-  - Live selection status readout (`Sum · Avg · Count`) in the bottom bar—click to copy the sum.
-  - Starter templates via Command Palette (`Create spreadsheet from template`): Blank, Expense tracker, and Monthly budget.
-- **Mobile-first ergonomics:** Browse-first touch navigation (single tap selects without popping up the keyboard; double tap or **Edit** starts editing), 44 px touch targets, formula quick-keys strip (`=`, `SUM(`, `:`, `+`, `-`, `*`, `/`, `$`), safe-area insets, and long-press native bottom-sheet menus.
+  - Convert any Markdown table into a `.sheet` file, or export via the header Export button to **CSV**, **TSV**, **Markdown (`.md`)**, **JSON**, **Plain text (`.txt`)**, **HTML**, **Excel (`.xlsx`)**, **OpenDocument sheet (`.ods`)**, **OpenDocument text (`.odt`)**, and **PDF**.
+  - Consolidated actions in Obsidian's native 3-dot pane menu, live selection summary (`Sum · Avg · Count`, click to copy), and starter templates (`Blank`, `Expense tracker`, `Monthly budget`).
+- **Localization & currencies:**
+  - Automatically follows Obsidian's UI language across all 73 official Obsidian locale codes (35 full built-in languages with smart fallback chains, plus optional user overrides at `<configDir>/plugins/sheets/locales/<lang>.json`).
+  - Automatic locale-matched default currency, decimal/thousands separators, CSV delimiter, and decimal-comma number input, plus **Custom currencies** in Settings (e.g., BTC, USDT, or local formats).
+  - Optional **Localized formula names** (e.g., `=SOMA(A1:A5)`, `=SE(A1>0; 1; 0)` in Portuguese, Spanish, French, German, Italian, Dutch, Polish, Russian, Nordic, Turkish, and more)—while **always saving canonical English formulas** to `.sheet` JSON for universal portability.
+- **Mobile-first ergonomics:** Browse-first touch navigation (single tap selects without popping up the keyboard; double tap or **Edit** starts editing), 44 px touch targets, formula quick-keys strip, safe-area insets, and long-press native bottom-sheet menus.
 - **Safe file handling:** Versioned, sparse, diff-friendly JSON in `.sheet` files. Corrupt files pause autosave and display a recovery screen; legacy FortuneSheet `.sheet` files offer non-destructive one-click conversion to a new copy.
 
 ## Supported Functions
@@ -35,7 +44,7 @@ A lightweight, zero-dependency, deeply Obsidian-native spreadsheet plugin. Desig
 | `Ctrl/Cmd+Arrow` | Jump to edge of contiguous data |
 | `Enter` / `F2` / double-click | Edit active cell |
 | Any printable character | Replace cell and start editing |
-| `Esc` | Cancel current edit |
+| `Esc` | Cancel current edit / close popover |
 | `Delete` / `Backspace` | Clear selected values |
 | `Ctrl/Cmd+C` / `X` / `V` | Copy / cut / paste (TSV + relative formula shifting) |
 | `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` | Undo / redo |
@@ -51,11 +60,11 @@ A lightweight, zero-dependency, deeply Obsidian-native spreadsheet plugin. Desig
 ![[Expenses.sheet#Summary!A1:C6]]
 ```
 
-Embedded tables update automatically when the `.sheet` file changes and inherit your theme's native table styling.
+Embedded tables update automatically when the `.sheet` file changes and inherit your theme's native table styling (including font sizes, colors, borders, and wrap modes).
 
 ## `.sheet` File Format
 
-Spreadsheets are stored as deterministic, 2-space-indented UTF-8 JSON with sparse cell storage and column-level defaults so files stay compact and Git-friendly. See [fixtures/expenses-example.sheet](fixtures/expenses-example.sheet) for a complete example.
+Spreadsheets are stored as deterministic, 2-space-indented UTF-8 JSON with sparse cell storage and column-level defaults so files stay compact and Git-friendly. Formulas are always persisted in canonical English regardless of display locale. See [fixtures/expenses-example.sheet](fixtures/expenses-example.sheet) for a complete example.
 
 ## Mobile & Sync Setup
 
@@ -71,7 +80,8 @@ Spreadsheets are stored as deterministic, 2-space-indented UTF-8 JSON with spars
 
 ```powershell
 npm.cmd install
-npm.cmd run check        # typecheck + eslint + vitest + build + CSS & size guardrails
+npm.cmd run check        # typecheck + eslint + vitest + build + CSS, i18n & size guardrails
+npm.cmd run sync:i18n    # synchronize locale files with src/i18n/locales/en.json
 npm.cmd run dev          # esbuild watch mode
 npm.cmd run deploy:test  # deploy strictly to C:\Dev\obsidian-sheets\test\vault
 ```
