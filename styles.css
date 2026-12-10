@@ -48,6 +48,7 @@
 
   display: flex;
   flex-direction: column;
+  box-sizing: border-box;
   inline-size: 100%;
   block-size: 100%;
   background-color: var(--os-cell-bg);
@@ -445,7 +446,48 @@
 .os-mobile-bar {
   padding-inline: var(--size-4-2);
   padding-block-start: var(--size-2-1);
-  padding-block-end: max(var(--size-2-2), env(safe-area-inset-bottom, 0px));
+  padding-block-end: max(
+    var(--size-2-2),
+    calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - var(--keyboard-height, 0px))
+  );
+}
+
+/* Reserve space above Obsidian Mobile's floating bottom navigation pill */
+.is-phone.is-floating-nav .os-sheet-root,
+.is-phone.auto-full-screen .os-sheet-root {
+  padding-block-end: max(
+    0px,
+    calc(
+      var(--navbar-height, var(--touch-size-l, 52px)) +
+        var(
+          --navbar-bottom-offset,
+          max(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)), var(--size-4-3))
+        ) -
+        var(--keyboard-height, 0px) +
+        var(--size-4-2)
+    )
+  );
+  transition: padding-block-end 0.2s ease-out;
+}
+
+.is-phone.is-floating-nav.is-hidden-nav .os-sheet-root,
+.is-phone.auto-full-screen.is-hidden-nav .os-sheet-root {
+  padding-block-end: max(
+    0px,
+    calc(var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - var(--keyboard-height, 0px))
+  );
+}
+
+.is-phone.is-floating-nav .os-mobile-host,
+.is-phone.auto-full-screen .os-mobile-host,
+.is-phone.is-floating-nav .os-sheet-root.os-hide-mobile-bar .os-tabs-host,
+.is-phone.auto-full-screen .os-sheet-root.os-hide-mobile-bar .os-tabs-host {
+  border-block-end: 1px solid var(--os-border);
+}
+
+.is-phone.is-floating-nav .os-mobile-bar,
+.is-phone.auto-full-screen .os-mobile-bar {
+  padding-block-end: var(--size-2-1);
 }
 
 .os-mobile-row {
@@ -470,6 +512,28 @@
   font-size: var(--font-ui-small);
   box-shadow: none;
   cursor: pointer;
+}
+
+.os-mobile-row .os-mobile-btn {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--size-2-1);
+}
+
+.os-mobile-row .os-mobile-btn > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.os-mobile-row .os-mobile-label {
+  max-inline-size: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.1;
 }
 
 .os-mobile-btn:active {
