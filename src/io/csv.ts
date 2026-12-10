@@ -33,7 +33,7 @@ export function detectCsvDelimiter(text: string): CsvDelimiter {
 
 export function parseCsv(
   text: string,
-  delimiter?: CsvDelimiter,
+  delimiter?: string,
 ): string[][] {
   if (text === "") return [];
   const delim = delimiter ?? detectCsvDelimiter(text);

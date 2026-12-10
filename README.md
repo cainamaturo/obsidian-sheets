@@ -17,7 +17,7 @@ A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like 
 - **Obsidian ecosystem & multi-format export:**
   - Clickable `[[wikilinks]]` (with hover preview) and Markdown/URL links inside cells.
   - Embed sheets directly in notes with `![[Expenses.sheet]]`, `![[Expenses.sheet#Summary]]`, or `![[Expenses.sheet#Summary!A1:C6]]` in both Reading View and Live Preview.
-  - Convert any Markdown table into a `.sheet` file, or export via the header Export button to **CSV**, **TSV**, **Markdown (`.md`)**, **JSON**, **Plain text (`.txt`)**, **HTML**, **Excel (`.xlsx`)**, **OpenDocument sheet (`.ods`)**, **OpenDocument text (`.odt`)**, and **PDF**.
+  - Convert any Markdown table into a `.sheet` file, **import spreadsheets (experimental)** from **CSV**, **TSV**, **Excel (`.xlsx`)**, **OpenDocument (`.ods`, `.odt`)**, **Markdown (`.md`)**, **HTML**, **JSON**, or `.sheet` with dynamic per-format options and live preview, or export via the header Export button to **CSV**, **TSV**, **Markdown (`.md`)**, **JSON**, **Plain text (`.txt`)**, **HTML**, **Excel (`.xlsx`)**, **OpenDocument sheet (`.ods`)**, **OpenDocument text (`.odt`)**, and **PDF**.
   - Consolidated actions in Obsidian's native 3-dot pane menu, live selection summary (`Sum · Avg · Count`, click to copy), and starter templates (`Blank`, `Expense tracker`, `Monthly budget`).
 - **Localization & currencies:**
   - Automatically follows Obsidian's UI language across all 73 official Obsidian locale codes (35 full built-in languages with smart fallback chains, plus optional user overrides at `<configDir>/plugins/sheets/locales/<lang>.json`).

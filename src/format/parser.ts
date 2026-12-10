@@ -14,7 +14,7 @@ const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const PERCENT_RE = /^([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*%$/;
 const PERCENT_COMMA_RE = /^([+-]?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?)\s*%$/;
 const PLAIN_NUMBER_RE = /^[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
-const PLAIN_COMMA_NUMBER_RE = /^[+-]?(?:\d{1,3}(?:\.\d{3})+,\d+|\d+,\d+)$/;
+const PLAIN_COMMA_NUMBER_RE = /^[+-]?(?:\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+,\d+)$/;
 
 interface CurrencyPattern {
   code: string;

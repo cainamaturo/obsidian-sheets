@@ -14,6 +14,7 @@ import {
   setCustomLocaleOverrides,
   t,
 } from "./i18n/index";
+import { getLocaleMeta } from "./i18n/localeMeta";
 import { markdownToSheet } from "./io/markdown";
 import { createEmptyWorkbook, serializeWorkbook } from "./model/document";
 import {
@@ -24,6 +25,7 @@ import {
   settingsToFormatOptions,
   type SheetsSettings,
 } from "./settings";
+import { ImportSpreadsheetModal } from "./ui/ImportSpreadsheetModal";
 import { TemplatePickerModal } from "./ui/TemplatePickerModal";
 import {
   parseSheetEmbedSrc,
@@ -127,6 +129,37 @@ export default class SheetsPlugin extends Plugin {
         void this.exchangeRates.refresh(true).then((ok) => {
           new Notice(ok ? t("ntc.fxUpdated") : t("ntc.fxErr"));
         });
+      },
+    });
+
+    this.addCommand({
+      id: "import-spreadsheet",
+      name: t("cmd.importSheet"),
+      callback: () => {
+        const activeView = this.app.workspace.getActiveViewOfType(SheetView);
+        if (activeView && activeView.getStore() && !activeView.isReadOnly()) {
+          activeView.openImportModal();
+          return;
+        }
+        const defaultDec = getLocaleMeta(
+          resolveEffectiveLocale(this.settings),
+        ).decimalSep;
+        new ImportSpreadsheetModal(this.app, {
+          allowTabsDestination: false,
+          defaultDecimalSep: defaultDec,
+          onConfirm: ({ baseName, sheets }) => {
+            if (sheets.length === 0) return;
+            void this.createSheetFromWorkbook(
+              {
+                version: 1,
+                activeSheet: sheets[0]?.id,
+                sheets,
+              },
+              undefined,
+              baseName,
+            );
+          },
+        }).open();
       },
     });
 

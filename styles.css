@@ -2007,3 +2007,55 @@
   gap: var(--size-4-2);
   margin-top: var(--size-4-2);
 }
+
+/* Experimental multi-format spreadsheet import modal */
+.os-import-modal .os-hidden {
+  display: none;
+}
+
+.os-import-subtitle {
+  margin-block-start: 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.os-import-table-wrap {
+  margin-block-start: var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  overflow: auto;
+  max-block-size: 180px;
+}
+
+.os-import-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+}
+
+.os-import-table th,
+.os-import-table td {
+  padding: var(--size-2-1) var(--size-4-2);
+  border-inline-end: 1px solid var(--background-modifier-border);
+  border-block-end: 1px solid var(--background-modifier-border);
+  white-space: nowrap;
+  max-inline-size: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.os-import-table th {
+  background-color: var(--background-secondary);
+  font-weight: var(--font-semibold);
+}
+
+.os-import-empty {
+  margin-block-start: var(--size-4-2);
+  padding: var(--size-4-2);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  text-align: center;
+}

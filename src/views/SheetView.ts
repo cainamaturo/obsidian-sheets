@@ -8,7 +8,8 @@ import {
   type ViewStateResult,
 } from "obsidian";
 import { t, type TranslationKey } from "../i18n/index";
-import { csvToSheet, sheetToCsv } from "../io/csv";
+import { getLocaleMeta } from "../i18n/localeMeta";
+import { sheetToCsv } from "../io/csv";
 import {
   sheetToHtml,
   sheetToJson,
@@ -30,11 +31,13 @@ import {
 import {
   resolveEffectiveCsvDelimiter,
   resolveEffectiveCurrency,
+  resolveEffectiveLocale,
   settingsToFormatOptions,
 } from "../settings";
 import { WorkbookStore } from "../state/store";
 import { FindBar } from "../ui/FindBar";
 import { FormulaBar } from "../ui/FormulaBar";
+import { ImportSpreadsheetModal } from "../ui/ImportSpreadsheetModal";
 import {
   openCellContextMenu,
   openColumnContextMenu,
@@ -297,10 +300,10 @@ export class SheetView extends TextFileView {
     if (!this.readOnly) {
       menu.addItem((item) =>
         item
-          .setTitle(t("menu.importCsv"))
+          .setTitle(t("menu.importSheet"))
           .setIcon("upload")
           .onClick(() => {
-            this.importCsvIntoNewTab();
+            this.openImportModal();
           }),
       );
     }
@@ -489,32 +492,48 @@ export class SheetView extends TextFileView {
     );
   }
 
-  importCsvIntoNewTab(): void {
-    if (!this.store || !this.rootEl) return;
-    const input = this.rootEl.doc.createElement("input");
-    input.type = "file";
-    input.accept = ".csv,text/csv";
-    input.addEventListener("change", () => {
-      const file = input.files?.[0];
-      if (!file || !this.store) return;
-      void file.text().then((text) => {
+  openImportModal(): void {
+    if (!this.store) return;
+    const defaultDec = getLocaleMeta(
+      resolveEffectiveLocale(this.plugin.settings),
+    ).decimalSep;
+
+    new ImportSpreadsheetModal(this.app, {
+      allowTabsDestination: true,
+      defaultDecimalSep: defaultDec,
+      onConfirm: ({ baseName, sheets, destination }) => {
+        if (sheets.length === 0) return;
+        if (destination === "new-file") {
+          void this.plugin.createSheetFromWorkbook(
+            {
+              version: 1,
+              activeSheet: sheets[0]?.id,
+              sheets,
+            },
+            this.file?.parent?.path,
+            baseName,
+          );
+          return;
+        }
         if (!this.store) return;
-        const baseName = file.name.replace(/\.csv$/i, "") || "Imported";
-        const wb = this.store.getWorkbook();
-        const imported = csvToSheet(
-          text,
-          uniqueSheetName(wb, baseName),
-          { boldHeader: true },
-        );
-        const nextWb = structuredClone(wb);
-        nextWb.sheets.push(imported);
-        nextWb.activeSheet = imported.id;
+        const nextWb = structuredClone(this.store.getWorkbook());
+        let firstImportedId: string | undefined;
+        for (const incoming of sheets) {
+          const clone = structuredClone(incoming);
+          clone.name = uniqueSheetName(nextWb, clone.name);
+          nextWb.sheets.push(clone);
+          firstImportedId ??= clone.id;
+        }
+        if (firstImportedId) nextWb.activeSheet = firstImportedId;
         this.store.replaceWorkbook(nextWb);
         this.scheduleSave();
-        new Notice(t("ntc.impTab", { name: imported.name }));
-      });
-    });
-    input.click();
+        new Notice(
+          sheets.length === 1
+            ? t("ntc.impTab", { name: nextWb.sheets[nextWb.sheets.length - 1]!.name })
+            : t("ntc.impSheets", { count: sheets.length }),
+        );
+      },
+    }).open();
   }
 
   private async createUniqueVaultBinaryFile(
