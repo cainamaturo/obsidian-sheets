@@ -112,6 +112,8 @@ export class VirtualGrid extends Component {
   private renderedCells = new Map<string, HTMLElement>();
   private renderedColHeaders = new Map<number, HTMLElement>();
   private renderedRowHeaders = new Map<number, HTMLElement>();
+  private tabScrollPositions = new Map<string, { top: number; left: number }>();
+  private activeSheetId: string | null = null;
 
   private rafPending = false;
   private isEditing = false;
@@ -292,6 +294,7 @@ export class VirtualGrid extends Component {
   }
 
   override onload(): void {
+    this.activeSheetId = this.store.getActiveSheet().id;
     this.bindEvents();
     this.rebuildMetrics();
     this.renderVisible(true);
@@ -299,8 +302,25 @@ export class VirtualGrid extends Component {
     const unsubscribe = this.store.subscribe((evt) => {
       if (evt.type === "structure" || evt.type === "sheet" || evt.type === "reset") {
         if (this.isEditing) this.cancelEdit();
+        const prevSheetId = this.activeSheetId;
+        const nextSheetId = this.store.getActiveSheet().id;
+        const switchedTab = prevSheetId !== null && prevSheetId !== nextSheetId;
+        if (evt.type === "reset") {
+          this.tabScrollPositions.clear();
+        } else if (switchedTab) {
+          this.tabScrollPositions.set(prevSheetId, {
+            top: this.viewportEl.scrollTop,
+            left: this.viewportEl.scrollLeft,
+          });
+        }
+        this.activeSheetId = nextSheetId;
         this.rebuildMetrics();
         this.clearRenderedCaches();
+        if (switchedTab || evt.type === "reset") {
+          const saved = this.tabScrollPositions.get(nextSheetId);
+          this.viewportEl.scrollTop = saved?.top ?? 0;
+          this.viewportEl.scrollLeft = saved?.left ?? 0;
+        }
         this.renderVisible(true);
       } else if (evt.type === "cells") {
         this.refreshRenderedCells();
@@ -625,6 +645,12 @@ export class VirtualGrid extends Component {
       this.viewportEl,
       "scroll",
       () => {
+        if (this.activeSheetId) {
+          this.tabScrollPositions.set(this.activeSheetId, {
+            top: this.viewportEl.scrollTop,
+            left: this.viewportEl.scrollLeft,
+          });
+        }
         this.scheduleRender();
       },
       { passive: true },
