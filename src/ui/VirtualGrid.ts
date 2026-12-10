@@ -77,6 +77,8 @@ export class VirtualGrid extends Component {
   private resizeGuideEl: HTMLElement;
   private dropColLineEl: HTMLElement;
   private dropRowLineEl: HTMLElement;
+  private dragGhostEl: HTMLElement;
+  private dragGhostBadgeEl: HTMLElement;
   private movePreviewEl: HTMLElement;
   private moveHandleEl: HTMLElement;
   private addColBtnEl: HTMLButtonElement;
@@ -112,6 +114,8 @@ export class VirtualGrid extends Component {
     | "formula-pick" = "none";
   private dragMoveRange: { start: number; count: number } | null = null;
   private dragDropIndex = -1;
+  private dragMovePointerOffset = 0;
+  private dragMoveSpan = 0;
   private dragCellMoveSource: CellRange | null = null;
   private dragCellMoveOffset: CellCoord = { row: 0, col: 0 };
   private dragCellMoveDest: CellCoord | null = null;
@@ -178,6 +182,8 @@ export class VirtualGrid extends Component {
     this.resizeGuideEl = this.sizerEl.createDiv({ cls: "os-col-resize-guide os-hidden" });
     this.dropColLineEl = this.sizerEl.createDiv({ cls: "os-drop-col-line os-hidden" });
     this.dropRowLineEl = this.sizerEl.createDiv({ cls: "os-drop-row-line os-hidden" });
+    this.dragGhostEl = this.sizerEl.createDiv({ cls: "os-drag-ghost os-hidden" });
+    this.dragGhostBadgeEl = this.dragGhostEl.createSpan({ cls: "os-drag-ghost-badge" });
     this.activeBoxEl = this.sizerEl.createDiv({ cls: "os-active-box" });
     this.moveHandleEl = this.activeBoxEl.createDiv({
       cls: "os-move-handle",
@@ -731,13 +737,34 @@ export class VirtualGrid extends Component {
 
         if (!evt.shiftKey && fullColsSelected) {
           this.dragMode = "move-cols";
-          this.dragMoveRange = {
-            start: sel.start.col,
-            count: sel.end.col - sel.start.col + 1,
-          };
-          this.dragDropIndex = sel.start.col;
-          this.viewportEl.addClass("os-is-dragging");
+          const start = sel.start.col;
+          const count = sel.end.col - sel.start.col + 1;
+          this.dragMoveRange = { start, count };
+          this.dragDropIndex = start;
+          const rect = this.viewportEl.getBoundingClientRect();
+          const rowHdrW = this.getRowHeaderWidth();
+          const colHdrH = this.getColHeaderHeight();
+          const bandStart = this.getColLeft(start);
+          const bandSpan = (this.colOffsets[start + count] ?? 0) - bandStart;
+          const contentX = evt.clientX - rect.left + this.viewportEl.scrollLeft - rowHdrW;
+          this.dragMovePointerOffset = contentX - bandStart;
+          this.dragMoveSpan = bandSpan;
+          this.dragGhostBadgeEl.setText(
+            count === 1
+              ? colIndexToLabel(start)
+              : `${colIndexToLabel(start)}–${colIndexToLabel(start + count - 1)}`,
+          );
+          this.dragGhostEl.removeClass("os-hidden", "os-drag-ghost-row");
+          this.dragGhostEl.addClass("os-drag-ghost-col");
+          this.dragGhostEl.setCssProps({
+            "--os-x": `${rowHdrW + bandStart}px`,
+            "--os-y": "0px",
+            "--os-w": `${bandSpan}px`,
+            "--os-h": `${colHdrH + this.totalHeight}px`,
+          });
+          this.viewportEl.addClass("os-is-dragging", "os-is-reordering");
           this.updateColDropIndicator();
+          this.applyReorderVisuals();
         } else {
           this.store.selectColumn(col, evt.shiftKey);
           this.dragMode = "select-cols";
@@ -764,13 +791,32 @@ export class VirtualGrid extends Component {
 
         if (!evt.shiftKey && fullRowsSelected) {
           this.dragMode = "move-rows";
-          this.dragMoveRange = {
-            start: sel.start.row,
-            count: sel.end.row - sel.start.row + 1,
-          };
-          this.dragDropIndex = sel.start.row;
-          this.viewportEl.addClass("os-is-dragging");
+          const start = sel.start.row;
+          const count = sel.end.row - sel.start.row + 1;
+          this.dragMoveRange = { start, count };
+          this.dragDropIndex = start;
+          const rect = this.viewportEl.getBoundingClientRect();
+          const rowHdrW = this.getRowHeaderWidth();
+          const colHdrH = this.getColHeaderHeight();
+          const bandStart = this.getRowTop(start);
+          const bandSpan = (this.rowOffsets[start + count] ?? 0) - bandStart;
+          const contentY = evt.clientY - rect.top + this.viewportEl.scrollTop - colHdrH;
+          this.dragMovePointerOffset = contentY - bandStart;
+          this.dragMoveSpan = bandSpan;
+          this.dragGhostBadgeEl.setText(
+            count === 1 ? String(start + 1) : `${start + 1}–${start + count}`,
+          );
+          this.dragGhostEl.removeClass("os-hidden", "os-drag-ghost-col");
+          this.dragGhostEl.addClass("os-drag-ghost-row");
+          this.dragGhostEl.setCssProps({
+            "--os-x": "0px",
+            "--os-y": `${colHdrH + bandStart}px`,
+            "--os-w": `${rowHdrW + this.totalWidth}px`,
+            "--os-h": `${bandSpan}px`,
+          });
+          this.viewportEl.addClass("os-is-dragging", "os-is-reordering");
           this.updateRowDropIndicator();
+          this.applyReorderVisuals();
         } else {
           this.store.selectRow(row, evt.shiftKey);
           this.dragMode = "select-rows";
@@ -896,19 +942,41 @@ export class VirtualGrid extends Component {
 
     if (this.dragMode === "move-cols") {
       const rect = this.viewportEl.getBoundingClientRect();
+      const rowHdrW = this.getRowHeaderWidth();
       const contentX =
-        evt.clientX - rect.left + this.viewportEl.scrollLeft - this.getRowHeaderWidth();
-      this.dragDropIndex = this.nearestColBoundary(contentX);
-      this.updateColDropIndicator();
+        evt.clientX - rect.left + this.viewportEl.scrollLeft - rowHdrW;
+      const ghostX = clamp(
+        rowHdrW + contentX - this.dragMovePointerOffset,
+        rowHdrW,
+        rowHdrW + Math.max(0, this.totalWidth - this.dragMoveSpan),
+      );
+      this.dragGhostEl.setCssProps({ "--os-x": `${ghostX}px` });
+      const nextDrop = this.nearestColBoundary(contentX);
+      if (nextDrop !== this.dragDropIndex) {
+        this.dragDropIndex = nextDrop;
+        this.updateColDropIndicator();
+        this.applyReorderVisuals();
+      }
       return;
     }
 
     if (this.dragMode === "move-rows") {
       const rect = this.viewportEl.getBoundingClientRect();
+      const colHdrH = this.getColHeaderHeight();
       const contentY =
-        evt.clientY - rect.top + this.viewportEl.scrollTop - this.getColHeaderHeight();
-      this.dragDropIndex = this.nearestRowBoundary(contentY);
-      this.updateRowDropIndicator();
+        evt.clientY - rect.top + this.viewportEl.scrollTop - colHdrH;
+      const ghostY = clamp(
+        colHdrH + contentY - this.dragMovePointerOffset,
+        colHdrH,
+        colHdrH + Math.max(0, this.totalHeight - this.dragMoveSpan),
+      );
+      this.dragGhostEl.setCssProps({ "--os-y": `${ghostY}px` });
+      const nextDrop = this.nearestRowBoundary(contentY);
+      if (nextDrop !== this.dragDropIndex) {
+        this.dragDropIndex = nextDrop;
+        this.updateRowDropIndicator();
+        this.applyReorderVisuals();
+      }
       return;
     }
 
@@ -972,7 +1040,7 @@ export class VirtualGrid extends Component {
     }
     if (this.dragMode === "move-cols" && this.dragMoveRange) {
       this.dropColLineEl.addClass("os-hidden");
-      this.viewportEl.removeClass("os-is-dragging");
+      this.clearReorderVisuals();
       this.store.moveCols(
         this.dragMoveRange.start,
         this.dragMoveRange.count,
@@ -980,7 +1048,7 @@ export class VirtualGrid extends Component {
       );
     } else if (this.dragMode === "move-rows" && this.dragMoveRange) {
       this.dropRowLineEl.addClass("os-hidden");
-      this.viewportEl.removeClass("os-is-dragging");
+      this.clearReorderVisuals();
       this.store.moveRows(
         this.dragMoveRange.start,
         this.dragMoveRange.count,
@@ -1055,6 +1123,65 @@ export class VirtualGrid extends Component {
     const y = this.getColHeaderHeight() + (this.rowOffsets[this.dragDropIndex] ?? 0);
     this.dropRowLineEl.removeClass("os-hidden");
     this.dropRowLineEl.setCssProps({ "--os-y": `${y}px` });
+  }
+
+  private applyReorderVisuals(): void {
+    if (!this.dragMoveRange) return;
+    const { start, count } = this.dragMoveRange;
+    const end = start + count;
+    const target = this.dragDropIndex;
+    const span = this.dragMoveSpan;
+
+    if (this.dragMode === "move-cols") {
+      const shiftForCol = (col: number): number => {
+        if (col >= start && col < end) return 0;
+        if (target > end && col >= end && col < target) return -span;
+        if (target < start && col >= target && col < start) return span;
+        return 0;
+      };
+      for (const [col, el] of this.renderedColHeaders) {
+        el.toggleClass("os-drag-source", col >= start && col < end);
+        el.setCssProps({ "--os-shift-x": `${shiftForCol(col)}px` });
+      }
+      for (const [key, el] of this.renderedCells) {
+        const col = Number.parseInt(key.slice(key.indexOf(",") + 1), 10);
+        el.toggleClass("os-drag-source", col >= start && col < end);
+        el.setCssProps({ "--os-shift-x": `${shiftForCol(col)}px` });
+      }
+    } else if (this.dragMode === "move-rows") {
+      const shiftForRow = (row: number): number => {
+        if (row >= start && row < end) return 0;
+        if (target > end && row >= end && row < target) return -span;
+        if (target < start && row >= target && row < start) return span;
+        return 0;
+      };
+      for (const [row, el] of this.renderedRowHeaders) {
+        el.toggleClass("os-drag-source", row >= start && row < end);
+        el.setCssProps({ "--os-shift-y": `${shiftForRow(row)}px` });
+      }
+      for (const [key, el] of this.renderedCells) {
+        const row = Number.parseInt(key.slice(0, key.indexOf(",")), 10);
+        el.toggleClass("os-drag-source", row >= start && row < end);
+        el.setCssProps({ "--os-shift-y": `${shiftForRow(row)}px` });
+      }
+    }
+  }
+
+  private clearReorderVisuals(): void {
+    this.dragGhostEl.addClass("os-hidden");
+    this.viewportEl.removeClass("os-is-dragging", "os-is-reordering");
+    for (const el of this.renderedColHeaders.values()) {
+      el.removeClass("os-drag-source");
+      el.setCssProps({ "--os-shift-x": "" });
+    }
+    for (const el of this.renderedRowHeaders.values()) {
+      el.removeClass("os-drag-source");
+      el.setCssProps({ "--os-shift-y": "" });
+    }
+    for (const el of this.renderedCells.values()) {
+      el.removeClass("os-drag-source");
+      el.setCssProps({ "--os-shift-x": "", "--os-shift-y": "" });
+    }
   }
 
   private updateMoveCellsPreview(): void {
@@ -1474,6 +1601,9 @@ export class VirtualGrid extends Component {
 
     this.updateHeaderHighlights();
     this.updateSelectionOverlay();
+    if (this.dragMode === "move-cols" || this.dragMode === "move-rows") {
+      this.applyReorderVisuals();
+    }
     if (this.isEditing) {
       this.positionEditor(this.editCoord);
       this.renderFormulaRefHighlights();

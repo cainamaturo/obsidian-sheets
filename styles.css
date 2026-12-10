@@ -1119,7 +1119,7 @@
   inset-inline-start: 0;
   inline-size: var(--os-w, 120px);
   block-size: 28px;
-  transform: translate3d(var(--os-x, 0px), 0, 0);
+  transform: translate3d(calc(var(--os-x, 0px) + var(--os-shift-x, 0px)), 0, 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1194,7 +1194,7 @@
   inset-inline-start: 0;
   inline-size: 44px;
   block-size: var(--os-h, 32px);
-  transform: translate3d(0, var(--os-y, 0px), 0);
+  transform: translate3d(0, calc(var(--os-y, 0px) + var(--os-shift-y, 0px)), 0);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1261,6 +1261,60 @@
   background-color: var(--os-accent);
   pointer-events: none;
   z-index: 32;
+}
+
+/* Visible & animated drag ghost + live sibling shift for row/column reordering */
+.os-drag-ghost {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--os-w, 0px);
+  block-size: var(--os-h, 0px);
+  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  background-color: var(--os-accent-tint);
+  border: 2px solid var(--os-accent);
+  box-shadow: var(--shadow-l);
+  pointer-events: none;
+  z-index: 31;
+}
+
+.os-drag-ghost-badge {
+  position: sticky;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 26px;
+  block-size: 22px;
+  padding: 0 var(--size-2-3);
+  border-radius: var(--radius-s);
+  background-color: var(--os-accent);
+  color: var(--text-on-accent);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  box-shadow: var(--shadow-s);
+}
+
+.os-drag-ghost-col .os-drag-ghost-badge {
+  inset-block-start: 3px;
+  margin-inline: auto;
+  display: flex;
+  inline-size: fit-content;
+}
+
+.os-drag-ghost-row .os-drag-ghost-badge {
+  inset-inline-start: 4px;
+  margin-block: 3px;
+  margin-inline-start: 4px;
+}
+
+.os-is-reordering .os-col-header,
+.os-is-reordering .os-row-header,
+.os-is-reordering .os-cell {
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 120ms ease;
+}
+
+.os-drag-source {
+  opacity: 0.28;
 }
 
 .os-move-preview {
@@ -1352,7 +1406,11 @@
   inset-inline-start: 0;
   inline-size: var(--os-w, 120px);
   block-size: var(--os-h, 32px);
-  transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
+  transform: translate3d(
+    calc(var(--os-x, 0px) + var(--os-shift-x, 0px)),
+    calc(var(--os-y, 0px) + var(--os-shift-y, 0px)),
+    0
+  );
   display: flex;
   align-items: center;
   padding-inline: var(--size-4-2);
