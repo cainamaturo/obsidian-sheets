@@ -533,6 +533,7 @@ export class SheetView extends TextFileView {
         this.readOnly ? t("view.editMode") : t("view.readMode"),
       );
     }
+    this.grid?.refreshAll();
   }
 
   private mountUI(): void {

@@ -438,10 +438,12 @@ export class VirtualGrid extends Component {
   }
 
   private getRowHeaderWidth(): number {
+    if (this.isReadOnly()) return 0;
     return this.callbacks.getShowRowHeaders?.() === false ? 0 : ROW_HEADER_WIDTH;
   }
 
   private getColHeaderHeight(): number {
+    if (this.isReadOnly()) return 0;
     return this.callbacks.getShowColumnHeaders?.() === false ? 0 : COL_HEADER_HEIGHT;
   }
 
@@ -905,6 +907,7 @@ export class VirtualGrid extends Component {
     // Cell click/tap
     const cellEl = target.closest(".os-cell");
     if (!cellEl) return;
+    if (readOnly) return;
     const coord = this.readCellDataset(cellEl);
     if (!coord) return;
 
@@ -1153,57 +1156,21 @@ export class VirtualGrid extends Component {
 
   private handlePointerUp(): void {
     this.clearLongPress();
-    if (this.dragMode === "resize-col" && this.dragResizeCol >= 0) {
-      const col = this.dragResizeCol;
-      const finalWidth = this.dragResizePreviewWidth;
-      this.resizeGuideEl.addClass("os-hidden");
-      this.dragMode = "none";
-      this.dragResizeCol = -1;
-      if (finalWidth !== this.dragResizeInitialWidth) {
-        this.store.setColumnWidth(col, finalWidth);
-      }
-      return;
-    }
-    if (
-      this.dragMode === "grid-resize-cols" ||
-      this.dragMode === "grid-resize-rows" ||
-      this.dragMode === "grid-resize-both"
-    ) {
-      const targetRows = this.dragGridTargetRows;
-      const targetCols = this.dragGridTargetCols;
-      this.gridResizePreviewEl.addClass("os-hidden");
-      this.gridResizeBadgeEl.addClass("os-hidden");
-      this.dragMode = "none";
-      this.store.resizeGrid(targetRows, targetCols);
-      return;
-    }
-    if (this.dragMode === "move-cols" && this.dragMoveRange) {
-      this.dropColLineEl.addClass("os-hidden");
-      this.clearReorderVisuals();
-      this.store.moveCols(
-        this.dragMoveRange.start,
-        this.dragMoveRange.count,
-        this.dragDropIndex,
-      );
-    } else if (this.dragMode === "move-rows" && this.dragMoveRange) {
-      this.dropRowLineEl.addClass("os-hidden");
-      this.clearReorderVisuals();
-      this.store.moveRows(
-        this.dragMoveRange.start,
-        this.dragMoveRange.count,
-        this.dragDropIndex,
-      );
-    } else if (
-      this.dragMode === "move-cells" &&
-      this.dragCellMoveSource &&
-      this.dragCellMoveDest
-    ) {
-      this.movePreviewEl.addClass("os-hidden");
-      this.store.moveRange(this.dragCellMoveSource, this.dragCellMoveDest);
-    } else if (this.dragMode === "fill" && this.dragFillSource && this.dragFillTarget) {
-      this.fillPreviewEl.addClass("os-hidden");
-      this.store.fillRange(this.dragFillSource, this.dragFillTarget);
-    }
+    const mode = this.dragMode;
+    const resizeCol = this.dragResizeCol;
+    const resizeInitW = this.dragResizeInitialWidth;
+    const resizePreviewW = this.dragResizePreviewWidth;
+    const gridTargetRows = this.dragGridTargetRows;
+    const gridTargetCols = this.dragGridTargetCols;
+    const moveRange = this.dragMoveRange;
+    const dropIndex = this.dragDropIndex;
+    const cellMoveSource = this.dragCellMoveSource;
+    const cellMoveDest = this.dragCellMoveDest;
+    const fillSource = this.dragFillSource;
+    const fillTarget = this.dragFillTarget;
+
+    // Reset all drag state BEFORE committing store mutations so synchronous
+    // store->renderVisible() callbacks never re-apply drag visuals onto fresh cells.
     this.dragMode = "none";
     this.dragResizeCol = -1;
     this.dragFillSource = null;
@@ -1214,6 +1181,39 @@ export class VirtualGrid extends Component {
     this.dragCellMoveDest = null;
     this.formulaPickStart = null;
     this.formulaPickInsertRange = null;
+
+    if (mode === "resize-col" && resizeCol >= 0) {
+      this.resizeGuideEl.addClass("os-hidden");
+      if (resizePreviewW !== resizeInitW) {
+        this.store.setColumnWidth(resizeCol, resizePreviewW);
+      }
+      return;
+    }
+    if (
+      mode === "grid-resize-cols" ||
+      mode === "grid-resize-rows" ||
+      mode === "grid-resize-both"
+    ) {
+      this.gridResizePreviewEl.addClass("os-hidden");
+      this.gridResizeBadgeEl.addClass("os-hidden");
+      this.store.resizeGrid(gridTargetRows, gridTargetCols);
+      return;
+    }
+    if (mode === "move-cols" && moveRange) {
+      this.dropColLineEl.addClass("os-hidden");
+      this.clearReorderVisuals();
+      this.store.moveCols(moveRange.start, moveRange.count, dropIndex);
+    } else if (mode === "move-rows" && moveRange) {
+      this.dropRowLineEl.addClass("os-hidden");
+      this.clearReorderVisuals();
+      this.store.moveRows(moveRange.start, moveRange.count, dropIndex);
+    } else if (mode === "move-cells" && cellMoveSource && cellMoveDest) {
+      this.movePreviewEl.addClass("os-hidden");
+      this.store.moveRange(cellMoveSource, cellMoveDest);
+    } else if (mode === "fill" && fillSource && fillTarget) {
+      this.fillPreviewEl.addClass("os-hidden");
+      this.store.fillRange(fillSource, fillTarget);
+    }
   }
 
   private nearestColBoundary(contentX: number): number {
