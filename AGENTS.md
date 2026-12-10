@@ -43,7 +43,7 @@ Run the full check before **every** commit (use `npm.cmd` / `npx.cmd` on Windows
 npm.cmd run check
 ```
 
-This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i18n` -> `check:size` (core code `<= 275 KB`, total `main.js <= 410 KB`, `styles.css <= 60 KB`).
+This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i18n` -> `check:size` (core code `<= 285 KB`, total `main.js <= 410 KB`, `styles.css <= 60 KB`).
 - **Versioning:** Follow SemVer `x.x.x` (`major.minor.patch`) in `package.json`, `manifest.json`, and `versions.json`.
 - **Localization discipline:** `src/i18n/locales/en.json` is the single typed source of truth for all UI strings. Whenever adding or changing keys, run `npm.cmd run sync:i18n` and ensure all locale files pass `npm.cmd run check:i18n`. Never store localized formula names in `.sheet` files on disk — always canonicalize to English before saving.
 

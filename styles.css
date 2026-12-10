@@ -266,6 +266,30 @@
   gap: 0;
 }
 
+.os-tb-split {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.os-sheet-root button.os-tb-split-main {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.os-sheet-root button.os-tb-split-caret {
+  inline-size: 16px;
+  min-inline-size: 16px;
+  padding: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.os-tb-split-caret .os-tb-chevron svg {
+  inline-size: 12px;
+  block-size: 12px;
+}
+
 .os-sheet-root button.os-tb-zoom-btn {
   min-inline-size: 46px;
   padding: 0 var(--size-2-2);

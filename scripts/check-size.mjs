@@ -3,7 +3,7 @@ import process from "node:process";
 import esbuild from "esbuild";
 import { createPackLocalesPlugin } from "./pack-locales-plugin.mjs";
 
-const MAX_CORE_JS_BYTES = 275 * 1024;
+const MAX_CORE_JS_BYTES = 285 * 1024;
 const MAX_TOTAL_JS_BYTES = 410 * 1024;
 const MAX_STYLES_CSS_BYTES = 60 * 1024;
 

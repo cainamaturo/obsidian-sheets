@@ -62,6 +62,7 @@ export class SheetToolbar extends Component {
   private bgBarEl!: HTMLElement;
   private borderBtn!: HTMLButtonElement;
   private mergeBtn!: HTMLButtonElement;
+  private mergeMenuBtn!: HTMLButtonElement;
   private alignBtns = new Map<CellAlign, HTMLButtonElement>();
   private vAlignBtn!: HTMLButtonElement;
   private vAlignIconEl!: HTMLElement;
@@ -386,14 +387,14 @@ export class SheetToolbar extends Component {
       );
     });
 
-    // Merge / unmerge cells popover button
-    this.mergeBtn = textGroup.createEl("button", {
-      cls: "clickable-icon os-tb-btn os-tb-secondary",
+    // Dual merge / unmerge cells split button + dropdown options arrow
+    const mergeSplit = textGroup.createDiv({ cls: "os-tb-split os-tb-secondary" });
+    this.mergeBtn = mergeSplit.createEl("button", {
+      cls: "clickable-icon os-tb-btn os-tb-split-main",
       attr: {
         type: "button",
         "aria-label": t("tb.merge"),
-        "aria-haspopup": "menu",
-        "aria-expanded": "false",
+        "aria-pressed": "false",
         "data-tooltip-position": "bottom",
       },
     });
@@ -415,28 +416,51 @@ export class SheetToolbar extends Component {
     });
     mergeSvg.createSvg("rect", { attr: { x: "3", y: "4", width: "18", height: "16", rx: "2" } });
     mergeSvg.createSvg("path", { attr: { d: "M7 12h4m0 0-2-2m2 2-2 2M17 12h-4m0 0 2-2m-2 2 2 2" } });
+
+    const runMerge = (mode: "all" | "horizontal" | "vertical") => {
+      if (this.store.mergeRange(mode) === "frozen-seam") {
+        new Notice(t("ntc.mergeFrozen"));
+      }
+      this.grid.focus();
+    };
+
     this.registerDomEvent(this.mergeBtn, "click", () => {
+      if (this.store.hasMergeInRange()) {
+        this.store.unmergeRange();
+        this.grid.focus();
+      } else {
+        runMerge("all");
+      }
+    });
+
+    this.mergeMenuBtn = mergeSplit.createEl("button", {
+      cls: "clickable-icon os-tb-btn os-tb-split-caret",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.merge"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    const mergeChevron = this.mergeMenuBtn.createSpan({
+      cls: "os-tb-chevron",
+      attr: { "aria-hidden": "true" },
+    });
+    setIcon(mergeChevron, "chevron-down");
+
+    this.registerDomEvent(this.mergeMenuBtn, "click", () => {
       const sel = this.store.getSelection();
-      const canMergeAll = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
-      const canMergeH = sel.start.col !== sel.end.col;
-      const canMergeV = sel.start.row !== sel.end.row;
-      const canUnmerge = this.store.hasMergeInRange();
       this.popovers.toggle(
         "merge",
-        this.mergeBtn,
+        this.mergeMenuBtn,
         (panel, close) => {
           buildMergeMenuContent(panel, {
-            canMergeAll,
-            canMergeH,
-            canMergeV,
-            canUnmerge,
-            onMerge: (mode) => {
-              const res = this.store.mergeRange(mode);
-              if (res === "frozen-seam") {
-                new Notice(t("ntc.mergeFrozen"));
-              }
-              this.grid.focus();
-            },
+            canMergeAll: sel.start.row !== sel.end.row || sel.start.col !== sel.end.col,
+            canMergeH: sel.start.col !== sel.end.col,
+            canMergeV: sel.start.row !== sel.end.row,
+            canUnmerge: this.store.hasMergeInRange(),
+            onMerge: runMerge,
             onUnmerge: () => {
               this.store.unmergeRange();
               this.grid.focus();
@@ -700,7 +724,12 @@ export class SheetToolbar extends Component {
     this.boldBtn.setAttribute("aria-pressed", String(Boolean(s?.bold)));
     this.italicBtn.setAttribute("aria-pressed", String(Boolean(s?.italic)));
     this.strikeBtn.setAttribute("aria-pressed", String(Boolean(s?.strike)));
-    this.mergeBtn.toggleClass("is-active", this.store.hasMergeInRange());
+    const sel = this.store.getSelection();
+    const isMulti = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+    const hasMerge = this.store.hasMergeInRange();
+    this.mergeBtn.setAttribute("aria-pressed", String(hasMerge));
+    this.mergeBtn.setAttribute("aria-disabled", String(!isMulti && !hasMerge));
+    this.mergeBtn.setAttribute("aria-label", hasMerge ? t("tb.unmerge") : t("tb.merge"));
 
     for (const [align, btn] of this.alignBtns) {
       btn.setAttribute("aria-pressed", String(s?.align === align));
