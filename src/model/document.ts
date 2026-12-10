@@ -359,6 +359,28 @@ export function getSheetUsedBounds(sheet: SheetData): {
 }
 
 /**
+ * Highest row/col containing actual cell content (value or formula, ignoring style-only cells).
+ */
+export function getSheetContentBounds(sheet: SheetData): {
+  maxRow: number;
+  maxCol: number;
+} {
+  let maxRow = -1;
+  let maxCol = -1;
+  for (const addr of Object.keys(sheet.cells)) {
+    const cell = sheet.cells[addr];
+    if (!cell || ((cell.v === undefined || cell.v === "") && cell.f === undefined)) {
+      continue;
+    }
+    const coord = addressToCoord(addr);
+    if (!coord) continue;
+    if (coord.row > maxRow) maxRow = coord.row;
+    if (coord.col > maxCol) maxCol = coord.col;
+  }
+  return { maxRow, maxCol };
+}
+
+/**
  * Deterministic JSON serialization with sorted cell keys (row-major)
  * and sorted column/row metadata keys so Git diffs remain minimal.
  */

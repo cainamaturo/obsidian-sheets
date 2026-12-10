@@ -10,12 +10,19 @@ import { canonicalizeFormula, localizeFormula } from "../i18n/formulaAliases";
 import { getActiveLocale, t } from "../i18n/index";
 import { getLocaleMeta } from "../i18n/localeMeta";
 import { parseTsv, serializeTsv } from "../io/tsv";
-import { colIndexToLabel, coordToAddress, normalizeRange } from "../model/address";
+import {
+  colIndexToLabel,
+  coordToAddress,
+  MAX_COLS,
+  MAX_ROWS,
+  normalizeRange,
+} from "../model/address";
 import {
   DEFAULT_COL_WIDTH,
   DEFAULT_ROW_HEIGHT,
   getColumnMeta,
   getRowMeta,
+  getSheetContentBounds,
   getSheetUsedBounds,
 } from "../model/document";
 import {
@@ -79,6 +86,11 @@ export class VirtualGrid extends Component {
   private dropRowLineEl: HTMLElement;
   private dragGhostEl: HTMLElement;
   private dragGhostBadgeEl: HTMLElement;
+  private gridEdgeColEl: HTMLElement;
+  private gridEdgeRowEl: HTMLElement;
+  private gridEdgeCornerEl: HTMLElement;
+  private gridResizePreviewEl: HTMLElement;
+  private gridResizeBadgeEl: HTMLElement;
   private movePreviewEl: HTMLElement;
   private moveHandleEl: HTMLElement;
   private addColBtnEl: HTMLButtonElement;
@@ -110,8 +122,15 @@ export class VirtualGrid extends Component {
     | "move-rows"
     | "move-cells"
     | "resize-col"
+    | "grid-resize-cols"
+    | "grid-resize-rows"
+    | "grid-resize-both"
     | "fill"
     | "formula-pick" = "none";
+  private dragGridMinRows = 1;
+  private dragGridMinCols = 1;
+  private dragGridTargetRows = 0;
+  private dragGridTargetCols = 0;
   private dragMoveRange: { start: number; count: number } | null = null;
   private dragDropIndex = -1;
   private dragMovePointerOffset = 0;
@@ -184,6 +203,24 @@ export class VirtualGrid extends Component {
     this.dropRowLineEl = this.sizerEl.createDiv({ cls: "os-drop-row-line os-hidden" });
     this.dragGhostEl = this.sizerEl.createDiv({ cls: "os-drag-ghost os-hidden" });
     this.dragGhostBadgeEl = this.dragGhostEl.createSpan({ cls: "os-drag-ghost-badge" });
+    this.gridResizePreviewEl = this.sizerEl.createDiv({
+      cls: "os-grid-resize-preview os-hidden",
+    });
+    this.gridResizeBadgeEl = this.sizerEl.createDiv({
+      cls: "os-grid-resize-badge os-hidden",
+    });
+    this.gridEdgeColEl = this.sizerEl.createDiv({
+      cls: "os-grid-edge-col",
+      attr: { "aria-hidden": "true" },
+    });
+    this.gridEdgeRowEl = this.sizerEl.createDiv({
+      cls: "os-grid-edge-row",
+      attr: { "aria-hidden": "true" },
+    });
+    this.gridEdgeCornerEl = this.sizerEl.createDiv({
+      cls: "os-grid-edge-corner",
+      attr: { "aria-hidden": "true" },
+    });
     this.activeBoxEl = this.sizerEl.createDiv({ cls: "os-active-box" });
     this.moveHandleEl = this.activeBoxEl.createDiv({
       cls: "os-move-handle",
@@ -683,6 +720,32 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    // Desktop-only grid outer-edge / corner drag to add or trim rows & columns
+    if (
+      !Platform.isMobile &&
+      evt.pointerType !== "touch" &&
+      (target === this.gridEdgeColEl ||
+        target === this.gridEdgeRowEl ||
+        target === this.gridEdgeCornerEl)
+    ) {
+      evt.preventDefault();
+      this.commitEdit();
+      const sheet = this.store.getActiveSheet();
+      const bounds = getSheetContentBounds(sheet);
+      this.dragGridMinRows = Math.max(1, bounds.maxRow + 1);
+      this.dragGridMinCols = Math.max(1, bounds.maxCol + 1);
+      this.dragGridTargetRows = sheet.rowCount;
+      this.dragGridTargetCols = sheet.colCount;
+      this.dragMode =
+        target === this.gridEdgeColEl
+          ? "grid-resize-cols"
+          : target === this.gridEdgeRowEl
+            ? "grid-resize-rows"
+            : "grid-resize-both";
+      this.updateGridResizePreview(false);
+      return;
+    }
+
     // Move-cells handle drag (top border strip of active selection)
     if (target === this.moveHandleEl) {
       evt.preventDefault();
@@ -910,6 +973,55 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    if (
+      this.dragMode === "grid-resize-cols" ||
+      this.dragMode === "grid-resize-rows" ||
+      this.dragMode === "grid-resize-both"
+    ) {
+      const sheet = this.store.getActiveSheet();
+      const rect = this.viewportEl.getBoundingClientRect();
+      const rowHdrW = this.getRowHeaderWidth();
+      const colHdrH = this.getColHeaderHeight();
+      const contentX = evt.clientX - rect.left + this.viewportEl.scrollLeft - rowHdrW;
+      const contentY = evt.clientY - rect.top + this.viewportEl.scrollTop - colHdrH;
+      const baseRowH = this.callbacks.getRowBaseHeight();
+
+      let nextRows = sheet.rowCount;
+      let nextCols = sheet.colCount;
+      let clamped = false;
+
+      if (this.dragMode === "grid-resize-cols" || this.dragMode === "grid-resize-both") {
+        let rawCols: number;
+        if (contentX >= this.totalWidth) {
+          rawCols =
+            sheet.colCount +
+            Math.round((contentX - this.totalWidth) / DEFAULT_COL_WIDTH);
+        } else {
+          rawCols = this.nearestColBoundary(contentX);
+        }
+        if (rawCols < this.dragGridMinCols) clamped = true;
+        nextCols = clamp(rawCols, this.dragGridMinCols, MAX_COLS);
+      }
+
+      if (this.dragMode === "grid-resize-rows" || this.dragMode === "grid-resize-both") {
+        let rawRows: number;
+        if (contentY >= this.totalHeight) {
+          rawRows =
+            sheet.rowCount +
+            Math.round((contentY - this.totalHeight) / baseRowH);
+        } else {
+          rawRows = this.nearestRowBoundary(contentY);
+        }
+        if (rawRows < this.dragGridMinRows) clamped = true;
+        nextRows = clamp(rawRows, this.dragGridMinRows, MAX_ROWS);
+      }
+
+      this.dragGridTargetRows = nextRows;
+      this.dragGridTargetCols = nextCols;
+      this.updateGridResizePreview(clamped);
+      return;
+    }
+
     const coord = this.coordFromClientPoint(evt.clientX, evt.clientY);
     if (!coord) return;
 
@@ -1036,6 +1148,19 @@ export class VirtualGrid extends Component {
       if (finalWidth !== this.dragResizeInitialWidth) {
         this.store.setColumnWidth(col, finalWidth);
       }
+      return;
+    }
+    if (
+      this.dragMode === "grid-resize-cols" ||
+      this.dragMode === "grid-resize-rows" ||
+      this.dragMode === "grid-resize-both"
+    ) {
+      const targetRows = this.dragGridTargetRows;
+      const targetCols = this.dragGridTargetCols;
+      this.gridResizePreviewEl.addClass("os-hidden");
+      this.gridResizeBadgeEl.addClass("os-hidden");
+      this.dragMode = "none";
+      this.store.resizeGrid(targetRows, targetCols);
       return;
     }
     if (this.dragMode === "move-cols" && this.dragMoveRange) {
@@ -1227,6 +1352,7 @@ export class VirtualGrid extends Component {
     this.sizerEl.setCssProps({
       "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
     });
+    this.updateGridEdgeHandles();
     this.updateResizeGuide();
     this.scheduleRender();
   }
@@ -1242,6 +1368,69 @@ export class VirtualGrid extends Component {
       this.getColWidth(this.dragResizeCol);
     this.resizeGuideEl.removeClass("os-hidden");
     this.resizeGuideEl.setCssProps({ "--os-x": `${x}px` });
+  }
+
+  private updateGridResizePreview(clamped: boolean): void {
+    const sheet = this.store.getActiveSheet();
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
+    const baseRowH = this.callbacks.getRowBaseHeight();
+
+    const targetRows = this.dragGridTargetRows;
+    const targetCols = this.dragGridTargetCols;
+    const previewW =
+      targetCols <= sheet.colCount
+        ? (this.colOffsets[targetCols] ?? 0)
+        : this.totalWidth + (targetCols - sheet.colCount) * DEFAULT_COL_WIDTH;
+    const previewH =
+      targetRows <= sheet.rowCount
+        ? (this.rowOffsets[targetRows] ?? 0)
+        : this.totalHeight + (targetRows - sheet.rowCount) * baseRowH;
+
+    const dR = targetRows - sheet.rowCount;
+    const dC = targetCols - sheet.colCount;
+    const shrinking = dR < 0 || dC < 0;
+
+    this.gridResizePreviewEl.removeClass("os-hidden");
+    this.gridResizePreviewEl.toggleClass("os-is-shrinking", shrinking);
+    this.gridResizePreviewEl.toggleClass("os-is-clamped", clamped);
+    this.gridResizePreviewEl.setCssProps({
+      "--os-x": `${rowHdrW}px`,
+      "--os-y": `${colHdrH}px`,
+      "--os-w": `${previewW}px`,
+      "--os-h": `${previewH}px`,
+    });
+
+    const parts: string[] = [];
+    if (dR !== 0) parts.push(`${dR > 0 ? "+" : ""}${dR}R`);
+    if (dC !== 0) parts.push(`${dC > 0 ? "+" : ""}${dC}C`);
+    const suffix = parts.length > 0 ? ` (${parts.join(", ")})` : "";
+    this.gridResizeBadgeEl.setText(`${targetRows} × ${targetCols}${suffix}`);
+    this.gridResizeBadgeEl.removeClass("os-hidden");
+    this.gridResizeBadgeEl.toggleClass("os-is-shrinking", shrinking);
+    this.gridResizeBadgeEl.setCssProps({
+      "--os-x": `${rowHdrW + previewW + 8}px`,
+      "--os-y": `${Math.max(colHdrH, colHdrH + previewH - 22)}px`,
+    });
+  }
+
+  private updateGridEdgeHandles(): void {
+    const rowHdrW = this.getRowHeaderWidth();
+    const colHdrH = this.getColHeaderHeight();
+    this.gridEdgeColEl.setCssProps({
+      "--os-x": `${rowHdrW + this.totalWidth - 3}px`,
+      "--os-y": `${colHdrH}px`,
+      "--os-h": `${this.totalHeight}px`,
+    });
+    this.gridEdgeRowEl.setCssProps({
+      "--os-x": `${rowHdrW}px`,
+      "--os-y": `${colHdrH + this.totalHeight - 3}px`,
+      "--os-w": `${this.totalWidth}px`,
+    });
+    this.gridEdgeCornerEl.setCssProps({
+      "--os-x": `${rowHdrW + this.totalWidth}px`,
+      "--os-y": `${colHdrH + this.totalHeight}px`,
+    });
   }
 
   private handleGridKeyDown(evt: KeyboardEvent): void {
@@ -1499,6 +1688,7 @@ export class VirtualGrid extends Component {
       "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
       "--os-total-h": `${this.totalHeight + this.getColHeaderHeight() + ADD_BTN_ROW_HEIGHT}px`,
     });
+    this.updateGridEdgeHandles();
   }
 
   private getColLeft(col: number): number {

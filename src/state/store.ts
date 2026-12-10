@@ -33,6 +33,7 @@ import {
   getCell,
   getColumnMeta,
   getSheetById,
+  getSheetContentBounds,
   getSheetUsedBounds,
   setCell,
   setColumnMeta,
@@ -987,6 +988,53 @@ export class WorkbookStore {
         atCol: delAt,
         count: actualCount,
       });
+      this.clampSelection();
+    });
+  }
+
+  /**
+   * Atomically grows or shrinks the active sheet grid dimensions.
+   * Shrinking is clamped so cells containing values or formulas are never deleted.
+   */
+  resizeGrid(nextRowCount: number, nextColCount: number): void {
+    const sheet = this.getActiveSheet();
+    const content = getSheetContentBounds(sheet);
+    const minRows = Math.max(1, content.maxRow + 1);
+    const minCols = Math.max(1, content.maxCol + 1);
+    const targetRows = clamp(Math.trunc(nextRowCount), minRows, MAX_ROWS);
+    const targetCols = clamp(Math.trunc(nextColCount), minCols, MAX_COLS);
+    if (targetRows === sheet.rowCount && targetCols === sheet.colCount) return;
+
+    this.runStructuralMutation(() => {
+      sheet.rowCount = targetRows;
+      sheet.colCount = targetCols;
+
+      for (const addr of Object.keys(sheet.cells)) {
+        const coord = addressToCoord(addr);
+        if (!coord || coord.row >= targetRows || coord.col >= targetCols) {
+          delete sheet.cells[addr];
+        }
+      }
+      if (sheet.rows) {
+        for (const k of Object.keys(sheet.rows)) {
+          if (Number.parseInt(k, 10) >= targetRows) delete sheet.rows[k];
+        }
+        if (Object.keys(sheet.rows).length === 0) delete sheet.rows;
+      }
+      if (sheet.columns) {
+        for (const k of Object.keys(sheet.columns)) {
+          if (Number.parseInt(k, 10) >= targetCols) delete sheet.columns[k];
+        }
+        if (Object.keys(sheet.columns).length === 0) delete sheet.columns;
+      }
+      if (sheet.frozenRows) {
+        sheet.frozenRows = Math.min(sheet.frozenRows, targetRows - 1);
+        if (sheet.frozenRows <= 0) delete sheet.frozenRows;
+      }
+      if (sheet.frozenCols) {
+        sheet.frozenCols = Math.min(sheet.frozenCols, targetCols - 1);
+        if (sheet.frozenCols <= 0) delete sheet.frozenCols;
+      }
       this.clampSelection();
     });
   }

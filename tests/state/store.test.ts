@@ -173,4 +173,31 @@ describe("WorkbookStore and undo/redo history", () => {
     expect(store.getEvaluatedValue(3, 0)).toBe(10);
     expect(store.getEvaluatedValue(3, 1)).toBe(20);
   });
+
+  it("resizes grid dimensions while clamping shrinks at the last cell with content", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 10, colCount: 6 }));
+    store.setCellRaw(3, 2, "Keep me");
+    // Style-only cell further out should not block shrinking
+    store.updateRangeStyle(
+      () => ({ bold: true }),
+      { start: { row: 7, col: 4 }, end: { row: 7, col: 4 } },
+    );
+
+    // Grow both dimensions atomically
+    store.resizeGrid(15, 9);
+    expect(store.getActiveSheet().rowCount).toBe(15);
+    expect(store.getActiveSheet().colCount).toBe(9);
+
+    // Attempt to shrink past content at (row 3, col 2) -> clamped to (4 rows, 3 cols)
+    store.resizeGrid(1, 1);
+    expect(store.getActiveSheet().rowCount).toBe(4);
+    expect(store.getActiveSheet().colCount).toBe(3);
+    expect(store.getEvaluatedValue(3, 2)).toBe("Keep me");
+    expect(store.getCellData(7, 4)).toBeUndefined();
+
+    // Single undo restores pre-shrink dimensions
+    store.undo();
+    expect(store.getActiveSheet().rowCount).toBe(15);
+    expect(store.getActiveSheet().colCount).toBe(9);
+  });
 });
