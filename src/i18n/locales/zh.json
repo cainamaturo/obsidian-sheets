@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "合并单元格？",
+  "dlg.mergeWarnDesc": "合并这些单元格将仅保留左上角的值，并丢弃其他值。"
 }

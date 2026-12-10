@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "Συγχώνευση κελιών;",
+  "dlg.mergeWarnDesc": "Η συγχώνευση αυτών των κελιών θα διατηρήσει μόνο την επάνω αριστερή τιμή και θα απορρίψει τις υπόλοιπες."
 }

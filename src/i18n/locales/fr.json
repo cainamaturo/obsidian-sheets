@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "Fusionner les cellules ?",
+  "dlg.mergeWarnDesc": "La fusion de ces cellules ne conservera que la valeur en haut à gauche et supprimera les autres."
 }

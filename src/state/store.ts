@@ -872,24 +872,24 @@ export class WorkbookStore {
     );
   }
 
-  mergeRange(
-    mode: MergeMode = "all",
+  private computeMergeTargets(
+    sheet: SheetData,
+    mode: MergeMode,
     range?: CellRange,
-  ): "ok" | "noop" | "frozen-seam" {
-    const sheet = this.getActiveSheet();
+  ): { norm: CellRange; existing: CellRange[]; targets: CellRange[] } | "noop" | "frozen-seam" {
     const existing = parseSheetMerges(sheet);
     const norm = expandRangeForMerges(existing, range ?? this.selection);
 
-    const newMerges: CellRange[] = [];
+    const targets: CellRange[] = [];
     if (mode === "all") {
       if (norm.start.row === norm.end.row && norm.start.col === norm.end.col) {
         return "noop";
       }
-      newMerges.push(norm);
+      targets.push(norm);
     } else if (mode === "horizontal") {
       if (norm.start.col === norm.end.col) return "noop";
       for (let r = norm.start.row; r <= norm.end.row; r++) {
-        newMerges.push({
+        targets.push({
           start: { row: r, col: norm.start.col },
           end: { row: r, col: norm.end.col },
         });
@@ -897,24 +897,63 @@ export class WorkbookStore {
     } else {
       if (norm.start.row === norm.end.row) return "noop";
       for (let c = norm.start.col; c <= norm.end.col; c++) {
-        newMerges.push({
+        targets.push({
           start: { row: norm.start.row, col: c },
           end: { row: norm.end.row, col: c },
         });
       }
     }
 
-    for (const m of newMerges) {
+    for (const m of targets) {
       if (crossesFrozenSeam(m, sheet.frozenRows, sheet.frozenCols)) {
         return "frozen-seam";
       }
     }
 
+    return { norm, existing, targets };
+  }
+
+  /**
+   * Preflights a merge operation without mutating state.
+   * Returns `"would-discard"` if any target merge region contains 2+ populated cells.
+   */
+  checkMergeRange(
+    mode: MergeMode = "all",
+    range?: CellRange,
+  ): "ok" | "noop" | "frozen-seam" | "would-discard" {
+    const sheet = this.getActiveSheet();
+    const plan = this.computeMergeTargets(sheet, mode, range);
+    if (typeof plan === "string") return plan;
+
+    for (const m of plan.targets) {
+      let populated = 0;
+      for (let r = m.start.row; r <= m.end.row; r++) {
+        for (let c = m.start.col; c <= m.end.col; c++) {
+          const cell = getCell(sheet, r, c);
+          if (cell && (cell.v !== undefined || cell.f !== undefined)) {
+            populated++;
+            if (populated >= 2) return "would-discard";
+          }
+        }
+      }
+    }
+    return "ok";
+  }
+
+  mergeRange(
+    mode: MergeMode = "all",
+    range?: CellRange,
+  ): "ok" | "noop" | "frozen-seam" {
+    const sheet = this.getActiveSheet();
+    const plan = this.computeMergeTargets(sheet, mode, range);
+    if (typeof plan === "string") return plan;
+
+    const { norm, existing, targets } = plan;
     this.runStructuralMutation(() => {
       const kept = existing.filter(
-        (m) => !newMerges.some((nm) => rangesOverlap(m, nm)),
+        (m) => !targets.some((nm) => rangesOverlap(m, nm)),
       );
-      for (const m of newMerges) {
+      for (const m of targets) {
         // Keep top-left value/formula; if anchor is empty, lift first non-empty covered cell
         let anchorCell = cloneCell(getCell(sheet, m.start.row, m.start.col));
         for (let r = m.start.row; r <= m.end.row; r++) {
@@ -939,10 +978,7 @@ export class WorkbookStore {
         kept.push(m);
       }
 
-      const serialized = serializeSheetMerges(kept);
-      if (serialized) sheet.merges = serialized;
-      else delete sheet.merges;
-
+      this.setSheetMerges(sheet, kept);
       this.activeCell = { ...norm.start };
       this.selection = { start: { ...norm.start }, end: { ...norm.end } };
     });

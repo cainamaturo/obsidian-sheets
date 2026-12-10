@@ -10,7 +10,7 @@ import {
   type CellFormat,
   type SemanticColor,
 } from "../model/types";
-import type { WorkbookStore } from "../state/store";
+import type { MergeMode, WorkbookStore } from "../state/store";
 import type { VirtualGrid } from "./VirtualGrid";
 
 const COLOR_KEYS: Record<SemanticColor, TranslationKey> = {
@@ -31,6 +31,7 @@ export function openCellContextMenu(
   grid: VirtualGrid,
   coord: CellCoord,
   onCopyMarkdown: () => void,
+  onMerge: (mode: MergeMode) => void,
 ): void {
   const menu = new Menu();
 
@@ -127,14 +128,8 @@ export function openCellContextMenu(
   const hasMerge = store.hasMergeInRange();
   if (isMultiCell || hasMerge) {
     menu.addSeparator();
-    const addMerge = (mode: "all" | "horizontal" | "vertical", key: TranslationKey) =>
-      menu.addItem((item) =>
-        item.setTitle(t(key)).onClick(() => {
-          if (store.mergeRange(mode) === "frozen-seam") {
-            new Notice(t("ntc.mergeFrozen"));
-          }
-        }),
-      );
+    const addMerge = (mode: MergeMode, key: TranslationKey) =>
+      menu.addItem((item) => item.setTitle(t(key)).onClick(() => onMerge(mode)));
     if (isMultiCell) {
       addMerge("all", "tb.mergeAll");
       if (sel.start.col !== sel.end.col) addMerge("horizontal", "tb.mergeH");
@@ -569,6 +564,72 @@ export function insertAutoSum(
   } else {
     const fnName = getLocalizedFunctionName("SUM", getActiveLocale(), localizedFormulas);
     grid.startEdit(active, `=${fnName}(`);
+  }
+}
+
+export function runMergeWithConfirm(
+  app: App,
+  store: WorkbookStore,
+  mode: MergeMode,
+  onDone?: () => void,
+): void {
+  const status = store.checkMergeRange(mode);
+  if (status === "noop") {
+    onDone?.();
+    return;
+  }
+  if (status === "frozen-seam") {
+    new Notice(t("ntc.mergeFrozen"));
+    onDone?.();
+    return;
+  }
+  if (status === "ok") {
+    store.mergeRange(mode);
+    onDone?.();
+    return;
+  }
+  new MergeConfirmModal(
+    app,
+    () => {
+      store.mergeRange(mode);
+    },
+    onDone,
+  ).open();
+}
+
+class MergeConfirmModal extends Modal {
+  constructor(
+    app: App,
+    private readonly onConfirm: () => void,
+    private readonly onDone?: () => void,
+  ) {
+    super(app);
+  }
+
+  override onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    this.setTitle(t("dlg.mergeWarnTitle"));
+    contentEl.createEl("p", { text: t("dlg.mergeWarnDesc") });
+
+    new Setting(contentEl)
+      .addButton((btn) =>
+        btn
+          .setButtonText(t("tb.merge"))
+          .setClass("mod-warning")
+          .onClick(() => {
+            this.onConfirm();
+            this.close();
+          }),
+      )
+      .addButton((btn) =>
+        btn.setButtonText(t("menu.cancel")).onClick(() => this.close()),
+      );
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+    this.onDone?.();
   }
 }
 

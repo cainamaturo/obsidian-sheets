@@ -1,4 +1,4 @@
-import { Component, Notice, setIcon } from "obsidian";
+import { Component, setIcon } from "obsidian";
 import type { CustomCurrencyDef } from "../format/formatter";
 import { t, type TranslationKey } from "../i18n/index";
 import type {
@@ -8,7 +8,7 @@ import type {
   ColorValue,
   TextOverflowMode,
 } from "../model/types";
-import type { WorkbookStore } from "../state/store";
+import type { MergeMode, WorkbookStore } from "../state/store";
 import { insertAutoSum } from "./menus";
 import {
   buildBorderPickerContent,
@@ -30,6 +30,7 @@ export interface ToolbarCallbacks {
   getCustomCurrencies: () => CustomCurrencyDef[];
   getRecentColors: () => string[];
   onSaveRecentColor: (hex: string) => void;
+  onMerge: (mode: MergeMode) => void;
   isLocalizedFormulas?: () => boolean;
 }
 
@@ -417,12 +418,7 @@ export class SheetToolbar extends Component {
     mergeSvg.createSvg("rect", { attr: { x: "3", y: "4", width: "18", height: "16", rx: "2" } });
     mergeSvg.createSvg("path", { attr: { d: "M7 12h4m0 0-2-2m2 2-2 2M17 12h-4m0 0 2-2m-2 2 2 2" } });
 
-    const runMerge = (mode: "all" | "horizontal" | "vertical") => {
-      if (this.store.mergeRange(mode) === "frozen-seam") {
-        new Notice(t("ntc.mergeFrozen"));
-      }
-      this.grid.focus();
-    };
+    const runMerge = (mode: MergeMode) => this.callbacks.onMerge(mode);
 
     this.registerDomEvent(this.mergeBtn, "click", () => {
       if (this.store.hasMergeInRange()) {

@@ -1,8 +1,8 @@
-import { Component, Menu, Notice, setIcon } from "obsidian";
+import { Component, Menu, setIcon } from "obsidian";
 import { getLocalizedFunctionName } from "../i18n/formulaAliases";
 import { getActiveLocale, t } from "../i18n/index";
 import { getLocaleMeta } from "../i18n/localeMeta";
-import type { WorkbookStore } from "../state/store";
+import type { MergeMode, WorkbookStore } from "../state/store";
 import {
   insertAutoSum,
   openCellContextMenu,
@@ -15,6 +15,7 @@ export interface MobileBarCallbacks {
   getDefaultCurrency: () => string;
   getDefaultDecimals: () => number;
   onCopyMarkdown: () => void;
+  onMerge: (mode: MergeMode) => void;
   isLocalizedFormulas?: () => boolean;
 }
 
@@ -85,6 +86,7 @@ export class MobileBar extends Component {
         this.grid,
         this.store.getActiveCell(),
         this.callbacks.onCopyMarkdown,
+        this.callbacks.onMerge,
       );
     });
   }
@@ -240,11 +242,7 @@ export class MobileBar extends Component {
         menu.addItem((item) =>
           item
             .setTitle(t("tb.mergeAll"))
-            .onClick(() => {
-              if (this.store.mergeRange("all") === "frozen-seam") {
-                new Notice(t("ntc.mergeFrozen"));
-              }
-            }),
+            .onClick(() => this.callbacks.onMerge("all")),
         );
       }
       if (hasMerge) {

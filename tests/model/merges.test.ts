@@ -106,4 +106,31 @@ describe("merged cells", () => {
       expect(parsed.workbook.sheets[0]?.merges).toEqual(["B4:D5"]);
     }
   });
+
+  it("preflights merges to detect potential data loss accurately", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 6, colCount: 4 }));
+    const range = { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } };
+
+    // Empty range -> safe
+    expect(store.checkMergeRange("all", range)).toBe("ok");
+
+    // Single populated cell (even if covered, since it gets lifted) -> safe
+    store.setCellRaw(1, 0, "Only value");
+    expect(store.checkMergeRange("all", range)).toBe("ok");
+
+    // Second populated cell in same vertical column:
+    // Merge all / vertical would discard data, while horizontal strips each have <=1 value
+    store.setCellRaw(0, 0, "Top left");
+    expect(store.checkMergeRange("all", range)).toBe("would-discard");
+    expect(store.checkMergeRange("vertical", range)).toBe("would-discard");
+    expect(store.checkMergeRange("horizontal", range)).toBe("ok");
+
+    // Formula in B1 makes horizontal merge discard data too
+    store.setCellRaw(0, 1, "=1+1");
+    expect(store.checkMergeRange("horizontal", range)).toBe("would-discard");
+
+    // Frozen-seam check still takes precedence over data-loss warning
+    store.setFrozen(1, undefined);
+    expect(store.checkMergeRange("all", range)).toBe("frozen-seam");
+  });
 });

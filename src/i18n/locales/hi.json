@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "सेल मर्ज करें?",
+  "dlg.mergeWarnDesc": "इन सेल को मर्ज करने से केवल ऊपर-बाएँ मान रहेगा और अन्य मान हट जाएंगे।"
 }

@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "ঘরগুলো একত্রিত করবেন?",
+  "dlg.mergeWarnDesc": "এই ঘরগুলো একত্রিত করলে কেবল উপরের-বামের মানটি থাকবে এবং বাকি মানগুলো মুছে যাবে।"
 }

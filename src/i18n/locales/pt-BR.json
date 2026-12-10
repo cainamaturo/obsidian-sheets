@@ -286,6 +286,8 @@
   "ntc.fxErr": "Não foi possível atualizar as taxas de câmbio.",
   "ntc.fxDisabled": "As taxas de câmbio ao vivo estão desativadas nas configurações.",
   "ntc.mergeFrozen": "Não é possível mesclar entre linhas ou colunas congeladas.",
+  "dlg.mergeWarnTitle": "Mesclar células?",
+  "dlg.mergeWarnDesc": "Mesclar essas células manterá apenas o valor superior esquerdo e descartará os demais valores.",
   "view.readMode": "Modo de leitura",
   "view.editMode": "Modo de edição"
 }

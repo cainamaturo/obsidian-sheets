@@ -34,7 +34,7 @@ import {
   resolveEffectiveLocale,
   settingsToFormatOptions,
 } from "../settings";
-import { WorkbookStore } from "../state/store";
+import { type MergeMode, WorkbookStore } from "../state/store";
 import { FindBar } from "../ui/FindBar";
 import { FormulaBar } from "../ui/FormulaBar";
 import { ImportSpreadsheetModal } from "../ui/ImportSpreadsheetModal";
@@ -42,6 +42,7 @@ import {
   openCellContextMenu,
   openColumnContextMenu,
   openRowContextMenu,
+  runMergeWithConfirm,
 } from "../ui/menus";
 import { MobileBar } from "../ui/MobileBar";
 import { PopoverManager } from "../ui/Popover";
@@ -652,9 +653,16 @@ export class SheetView extends TextFileView {
           menu.showAtMouseEvent(evt);
           return;
         }
-        openCellContextMenu(evt, this.store, this.grid, coord, () => {
-          void this.copySelectionAsMarkdown();
-        });
+        openCellContextMenu(
+          evt,
+          this.store,
+          this.grid,
+          coord,
+          () => {
+            void this.copySelectionAsMarkdown();
+          },
+          (mode) => this.mergeSelection(mode),
+        );
       },
       onOpenColMenu: (evt, col) => {
         if (!this.store || !this.grid) return;
@@ -698,6 +706,7 @@ export class SheetView extends TextFileView {
           this.plugin.settings.recentColors = next;
           void this.plugin.saveSettings();
         },
+        onMerge: (mode) => this.mergeSelection(mode),
         isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
       },
     );
@@ -732,6 +741,7 @@ export class SheetView extends TextFileView {
       onCopyMarkdown: () => {
         void this.copySelectionAsMarkdown();
       },
+      onMerge: (mode) => this.mergeSelection(mode),
       isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
     });
 
@@ -742,6 +752,11 @@ export class SheetView extends TextFileView {
     this.addChild(this.grid);
     this.addChild(this.sheetTabs);
     this.addChild(this.mobileBar);
+  }
+
+  private mergeSelection(mode: MergeMode): void {
+    if (!this.store) return;
+    runMergeWithConfirm(this.app, this.store, mode, () => this.grid?.focus());
   }
 
   private teardownUI(): void {

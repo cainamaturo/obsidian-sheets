@@ -287,5 +287,7 @@
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
-  "view.editMode": "Editing view"
+  "view.editMode": "Editing view",
+  "dlg.mergeWarnTitle": "Об’єднати клітинки?",
+  "dlg.mergeWarnDesc": "Об’єднання збереже лише значення у верхній лівій клітинці та видалить решту значень."
 }

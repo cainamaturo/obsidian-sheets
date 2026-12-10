@@ -286,6 +286,8 @@
   "ntc.fxErr": "Unable to refresh exchange rates.",
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
+  "dlg.mergeWarnTitle": "Merge cells?",
+  "dlg.mergeWarnDesc": "Merging these cells will keep only the top-left value and discard the other values.",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }
