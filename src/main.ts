@@ -352,7 +352,9 @@ export default class SheetsPlugin extends Plugin {
     }
 
     const file = await this.app.vault.create(filePath, serializeWorkbook(workbook));
-    const leaf = this.app.workspace.getLeaf(false);
+    const activeLeaf = this.app.workspace.getMostRecentLeaf();
+    const reuseEmpty = activeLeaf?.view?.getViewType() === "empty";
+    const leaf = this.app.workspace.getLeaf(reuseEmpty ? false : "tab");
     await leaf.openFile(file);
   }
 }

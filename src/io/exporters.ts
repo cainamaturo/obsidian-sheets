@@ -493,56 +493,6 @@ export function workbookToOds(
 }
 
 /**
- * OpenDocument Text (.odt) document containing a clean formatted table via fflate.
- */
-export function sheetToOdt(
-  sheet: SheetData,
-  getValue: ValueGetter,
-  formatOptions?: FormatOptions,
-  title = sheet.name,
-): Uint8Array {
-  const mime = "application/vnd.oasis.opendocument.text";
-  const { rows } = getDisplayMatrix(sheet, getValue, formatOptions);
-  const colCount = rows[0]?.length ?? 1;
-
-  const colsXml = `<table:table-column table:number-columns-repeated="${colCount}"/>`;
-  const rowsXml = rows
-    .map((row) => {
-      const cells = row
-        .map(
-          (val) =>
-            `<table:table-cell office:value-type="string"><text:p>${xmlEscape(val)}</text:p></table:table-cell>`,
-        )
-        .join("");
-      return `<table:table-row>${cells}</table:table-row>`;
-    })
-    .join("");
-
-  const contentXml =
-    `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
-    `xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ` +
-    `xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2">` +
-    `<office:body><office:text>` +
-    `<text:h text:outline-level="1">${xmlEscape(title)}</text:h>` +
-    `<table:table table:name="${xmlEscape(sheet.name)}">${colsXml}${rowsXml}</table:table>` +
-    `</office:text></office:body></office:document-content>`;
-
-  const manifestXml =
-    `<?xml version="1.0" encoding="UTF-8"?>` +
-    `<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.2">` +
-    `<manifest:file-entry manifest:full-path="/" manifest:media-type="${mime}"/>` +
-    `<manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>` +
-    `</manifest:manifest>`;
-
-  return zipSync({
-    mimetype: [strToU8(mime), { level: 0 }],
-    "content.xml": strToU8(contentXml),
-    "META-INF/manifest.xml": strToU8(manifestXml),
-  });
-}
-
-/**
  * Pure-TS paginated vector PDF 1.4 table generator (Desktop + Mobile safe, zero native deps).
  * Uses standard Type1 Helvetica/Helvetica-Bold fonts with WinAnsi sanitization.
  */

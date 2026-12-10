@@ -4,11 +4,11 @@ import { FormulaEngine } from "../../src/formula/graph";
 import {
   sheetToHtml,
   sheetToJson,
-  sheetToOdt,
   sheetToTsv,
   workbookToOds,
   workbookToXlsx,
 } from "../../src/io/exporters";
+import { WorkbookStore } from "../../src/state/store";
 import {
   detectImportFormat,
   importSpreadsheetFile,
@@ -48,7 +48,6 @@ describe("multi-format experimental spreadsheet importer", () => {
   it("detects supported spreadsheet formats by extension", () => {
     expect(detectImportFormat("budget.xlsx")).toBe("xlsx");
     expect(detectImportFormat("data.ODS")).toBe("ods");
-    expect(detectImportFormat("report.odt")).toBe("odt");
     expect(detectImportFormat("notes.md")).toBe("md");
     expect(detectImportFormat("export.html")).toBe("html");
     expect(detectImportFormat("items.csv")).toBe("csv");
@@ -114,7 +113,7 @@ describe("multi-format experimental spreadsheet importer", () => {
     expect(getCell(res.sheets[0]!, 1, 1)?.v).toBe("Coffee");
   });
 
-  it("round-trips .ods and .odt archives via fflate", () => {
+  it("round-trips .ods archives via fflate", () => {
     const wb = makeSampleWorkbook();
     const engine = new FormulaEngine();
     engine.rebuild(wb);
@@ -127,12 +126,28 @@ describe("multi-format experimental spreadsheet importer", () => {
     expect(getCell(odsRes.sheets[0]!, 1, 1)?.v).toBe(1200);
     expect(getCell(odsRes.sheets[1]!, 1, 1)?.v).toBe(1550.5);
     expect(odsRes.sheets[0]?.merges).toEqual(["A5:B5"]);
+  });
 
-    const odtBytes = sheetToOdt(wb.sheets[0]!, getVal, { locale: "en-US" });
-    const odtRes = importSpreadsheetFile("Report.odt", odtBytes, { decimalSep: "." });
-    expect(odtRes.sheets).toHaveLength(1);
-    expect(getCell(odtRes.sheets[0]!, 1, 0)?.v).toBe("Rent");
-    expect(getCell(odtRes.sheets[0]!, 1, 1)?.v).toBe(1200);
+  it("appends imported sheets with unique IDs/names, dirty state, and undo support", () => {
+    const wb = createEmptyWorkbook({ sheetName: "Expenses", rowCount: 4, colCount: 3 });
+    const store = new WorkbookStore(wb);
+    const existingId = store.getActiveSheet().id;
+
+    // Simulate importing a sheet that collides on both id and name
+    const incoming = createEmptySheet("Expenses", { id: existingId, rowCount: 4, colCount: 3 });
+    setCell(incoming, 0, 0, { v: "Imported" });
+
+    const added = store.appendSheets([incoming]);
+    expect(added).toHaveLength(1);
+    expect(added[0]!.id).not.toBe(existingId);
+    expect(added[0]!.name).toBe("Expenses 2");
+    expect(store.getActiveSheet().id).toBe(added[0]!.id);
+    expect(store.isDirty()).toBe(true);
+    expect(store.getWorkbook().sheets).toHaveLength(2);
+
+    expect(store.undo()).toBe(true);
+    expect(store.getWorkbook().sheets).toHaveLength(1);
+    expect(store.getActiveSheet().id).toBe(existingId);
   });
 
   it("parses CSV (semicolon auto-detect), TSV, HTML, JSON, and multi-table Markdown", () => {

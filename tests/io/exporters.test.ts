@@ -4,7 +4,6 @@ import { FormulaEngine } from "../../src/formula/graph";
 import {
   sheetToHtml,
   sheetToJson,
-  sheetToOdt,
   sheetToPdf,
   sheetToPlainText,
   sheetToTsv,
@@ -39,7 +38,7 @@ describe("multi-format exporters", () => {
     expect(html).toContain("Monthly rent");
   });
 
-  it("generates valid multi-sheet XLSX, ODS, and ODT ZIP archives", () => {
+  it("generates valid multi-sheet XLSX and ODS ZIP archives", () => {
     const xlsx = workbookToXlsx(wb, getVal);
     const xlsxFiles = unzipSync(xlsx);
     expect(xlsxFiles["[Content_Types].xml"]).toBeDefined();
@@ -55,13 +54,6 @@ describe("multi-format exporters", () => {
       "application/vnd.oasis.opendocument.spreadsheet",
     );
     expect(strFromU8(odsFiles["content.xml"]!)).toContain('table:name="Summary"');
-
-    const odt = sheetToOdt(sheet, getVal, { locale: "en-US" }, "Expenses");
-    const odtFiles = unzipSync(odt);
-    expect(strFromU8(odtFiles["mimetype"]!)).toBe(
-      "application/vnd.oasis.opendocument.text",
-    );
-    expect(strFromU8(odtFiles["content.xml"]!)).toContain("<table:table");
   });
 
   it("generates a valid PDF 1.4 binary document", () => {

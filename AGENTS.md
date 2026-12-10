@@ -15,7 +15,7 @@ Pure logic modules under `src/model/`, `src/formula/`, `src/format/`, `src/io/`,
 - `src/model/` — Versioned `.sheet` JSON schema, A1 address codec, sparse document operations, legacy FortuneSheet detection.
 - `src/formula/` — Tokenizer (Unicode identifiers + `,`/`;` argument separators), recursive-descent AST parser, built-in functions, range-aware DAG recalculation, cycle detection (`#CYCLE!`), AST reference rewriting & tolerant reference extractor for live highlighting. Zero `eval()` / `new Function()`.
 - `src/format/` — Cached `Intl` number/currency/percent/date formatters, custom currency formatting, and locale-aware cell input parser (including decimal-comma support).
-- `src/io/` — RFC 4180 CSV, clipboard TSV, Obsidian Flavored Markdown table import/export, and multi-format exporters (`exporters.ts`: TSV, JSON, TXT, HTML, XLSX, ODS, ODT via `fflate`, and pure-TS PDF).
+- `src/io/` — RFC 4180 CSV, clipboard TSV, Obsidian Flavored Markdown table import/export, and multi-format exporters (`exporters.ts`: TSV, JSON, TXT, HTML, XLSX, ODS via `fflate`, and pure-TS PDF).
 - `src/i18n/` — Typed translation runtime (`t()`), locale fallback chains, locale metadata (`_meta.json`), localized formula aliasing (`_formulas.json`), and 73 official Obsidian locale files (`src/i18n/locales/*.json`, deflate-packed at build time via `scripts/pack-locales-plugin.mjs`).
 - `src/history/` — Bounded atomic undo/redo command stack.
 - `src/state/` — `WorkbookStore` (document + formula engine + dirty state + selection + sorting + drag-and-drop move ops + border presets + selection summary stats).

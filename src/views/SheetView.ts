@@ -13,7 +13,6 @@ import { sheetToCsv } from "../io/csv";
 import {
   sheetToHtml,
   sheetToJson,
-  sheetToOdt,
   sheetToPdf,
   sheetToPlainText,
   sheetToTsv,
@@ -22,7 +21,7 @@ import {
 } from "../io/exporters";
 import { sheetToMarkdown } from "../io/markdown";
 import type SheetsPlugin from "../main";
-import { serializeWorkbook, uniqueSheetName } from "../model/document";
+import { serializeWorkbook } from "../model/document";
 import {
   convertLegacyFortuneSheet,
   parseWorkbookJson,
@@ -395,7 +394,7 @@ export class SheetView extends TextFileView {
   }
 
   async exportToFormat(
-    format: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "odt" | "pdf",
+    format: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "pdf",
   ): Promise<void> {
     if (!this.store || !this.file) return;
     if (format === "md") {
@@ -425,9 +424,6 @@ export class SheetView extends TextFileView {
     } else if (format === "ods") {
       const bin = workbookToOds(wb, getVal, fmtOpts);
       targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "ods", bin);
-    } else if (format === "odt") {
-      const bin = sheetToOdt(sheet, getVal, fmtOpts, base);
-      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "odt", bin);
     } else if (format === "pdf") {
       const bin = sheetToPdf(sheet, getVal, fmtOpts, base);
       targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "pdf", bin);
@@ -451,7 +447,7 @@ export class SheetView extends TextFileView {
       (panel, close) => {
         const entries: Array<{
           labelKey: TranslationKey;
-          ext: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "odt" | "pdf";
+          ext: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "pdf";
         }> = [
           { labelKey: "exp.csv", ext: "csv" },
           { labelKey: "exp.tsv", ext: "tsv" },
@@ -461,7 +457,6 @@ export class SheetView extends TextFileView {
           { labelKey: "exp.html", ext: "html" },
           { labelKey: "exp.xlsx", ext: "xlsx" },
           { labelKey: "exp.ods", ext: "ods" },
-          { labelKey: "exp.odt", ext: "odt" },
           { labelKey: "exp.pdf", ext: "pdf" },
         ];
 
@@ -517,21 +512,12 @@ export class SheetView extends TextFileView {
           return;
         }
         if (!this.store) return;
-        const nextWb = structuredClone(this.store.getWorkbook());
-        let firstImportedId: string | undefined;
-        for (const incoming of sheets) {
-          const clone = structuredClone(incoming);
-          clone.name = uniqueSheetName(nextWb, clone.name);
-          nextWb.sheets.push(clone);
-          firstImportedId ??= clone.id;
-        }
-        if (firstImportedId) nextWb.activeSheet = firstImportedId;
-        this.store.replaceWorkbook(nextWb);
-        this.scheduleSave();
+        const added = this.store.appendSheets(sheets);
+        if (added.length === 0) return;
         new Notice(
-          sheets.length === 1
-            ? t("ntc.impTab", { name: nextWb.sheets[nextWb.sheets.length - 1]!.name })
-            : t("ntc.impSheets", { count: sheets.length }),
+          added.length === 1
+            ? t("ntc.impTab", { name: added[0]!.name })
+            : t("ntc.impSheets", { count: added.length }),
         );
       },
     }).open();

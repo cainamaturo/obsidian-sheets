@@ -1534,6 +1534,30 @@ export class WorkbookStore {
     return created;
   }
 
+  appendSheets(incoming: SheetData[]): SheetData[] {
+    if (incoming.length === 0) return [];
+    const added: SheetData[] = [];
+    this.runStructuralMutation(() => {
+      const usedIds = new Set(this.workbook.sheets.map((s) => s.id));
+      for (const src of incoming) {
+        const clone = structuredClone(src);
+        while (!clone.id || usedIds.has(clone.id)) {
+          clone.id = createEmptySheet().id;
+        }
+        usedIds.add(clone.id);
+        clone.name = uniqueSheetName(this.workbook, clone.name);
+        this.workbook.sheets.push(clone);
+        added.push(clone);
+      }
+      if (added[0]) {
+        this.workbook.activeSheet = added[0].id;
+        this.activeCell = { row: 0, col: 0 };
+        this.selection = { start: { row: 0, col: 0 }, end: { row: 0, col: 0 } };
+      }
+    }, "sheet");
+    return added;
+  }
+
   duplicateSheet(sheetId: string): SheetData | undefined {
     const source = getSheetById(this.workbook, sheetId);
     if (!source) return undefined;

@@ -14,7 +14,6 @@ export type ImportFormat =
   | "txt"
   | "xlsx"
   | "ods"
-  | "odt"
   | "md"
   | "html"
   | "json"
@@ -53,8 +52,6 @@ export function detectImportFormat(fileName: string): ImportFormat {
       return "xlsx";
     case "ods":
       return "ods";
-    case "odt":
-      return "odt";
     case "md":
     case "markdown":
       return "md";
@@ -82,8 +79,8 @@ export function importSpreadsheetFile(
   let sheets: SheetData[] = [];
   if (format === "xlsx") {
     sheets = parseXlsx(bytes, baseName, options, warnings);
-  } else if (format === "ods" || format === "odt") {
-    sheets = parseOdf(bytes, baseName, format, options, warnings);
+  } else if (format === "ods") {
+    sheets = parseOds(bytes, baseName, options, warnings);
   } else {
     const text = decodeText(bytes);
     if (format === "csv" || format === "tsv" || format === "txt") {
@@ -701,7 +698,7 @@ function parseXlsxWorksheet(
 }
 
 // ---------------------------------------------------------------------------
-// OpenDocument (.ods / .odt) parser via fflate
+// OpenDocument Spreadsheet (.ods) parser via fflate
 // ---------------------------------------------------------------------------
 
 function normalizeOdfFormula(raw: string): string {
@@ -715,10 +712,9 @@ function normalizeOdfFormula(raw: string): string {
   return body;
 }
 
-function parseOdf(
+function parseOds(
   bytes: Uint8Array,
   baseName: string,
-  format: "ods" | "odt",
   options: ImportOptions | undefined,
   warnings: string[],
 ): SheetData[] {
@@ -726,13 +722,13 @@ function parseOdf(
   try {
     archive = unzipSync(bytes);
   } catch {
-    warnings.push(`Invalid or corrupted .${format} archive.`);
+    warnings.push("Invalid or corrupted .ods archive.");
     return [];
   }
 
   const contentBytes = archive["content.xml"];
   if (!contentBytes) {
-    warnings.push(`Missing content.xml in .${format} file.`);
+    warnings.push("Missing content.xml in .ods file.");
     return [];
   }
 
@@ -863,18 +859,10 @@ function parseOdf(
               value: boolVal.toLowerCase() === "true",
             });
           } else if (textContent !== "") {
-            const parseOpts = options?.decimalSep
-              ? { decimalSep: options.decimalSep }
-              : undefined;
-            const maybeParsed =
-              format === "odt"
-                ? parseCellInput(textContent, parseOpts)
-                : { v: textContent };
             parsedRowCells.push({
               col: colIdx,
               repeat: cappedRepeat,
-              value: maybeParsed.v,
-              formula: maybeParsed.f,
+              value: textContent,
             });
           }
         }
@@ -915,11 +903,9 @@ function parseOdf(
     const cleanOdfMerges = serializeSheetMerges(odfMerges);
     if (cleanOdfMerges) sheet.merges = cleanOdfMerges;
 
-    if (Object.keys(sheet.cells).length > 0 || format === "ods") {
-      sheet.rowCount = Math.min(MAX_ROWS, Math.max(10, maxRow + 3));
-      sheet.colCount = Math.min(MAX_COLS, Math.max(5, maxCol + 1));
-      sheets.push(sheet);
-    }
+    sheet.rowCount = Math.min(MAX_ROWS, Math.max(10, maxRow + 3));
+    sheet.colCount = Math.min(MAX_COLS, Math.max(5, maxCol + 1));
+    sheets.push(sheet);
   }
 
   return sheets;

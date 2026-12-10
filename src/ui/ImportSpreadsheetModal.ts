@@ -24,7 +24,7 @@ export interface ImportModalOptions {
 }
 
 const ACCEPT_EXTENSIONS =
-  ".csv,.tsv,.txt,.xlsx,.ods,.odt,.md,.markdown,.html,.htm,.json,.sheet,text/csv,text/tab-separated-values,text/markdown,text/html,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,application/vnd.oasis.opendocument.text";
+  ".csv,.tsv,.txt,.xlsx,.ods,.md,.markdown,.html,.htm,.json,.sheet,text/csv,text/tab-separated-values,text/markdown,text/html,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet";
 
 const FORMAT_LABELS: Record<ImportFormat, string> = {
   csv: "CSV",
@@ -32,7 +32,6 @@ const FORMAT_LABELS: Record<ImportFormat, string> = {
   txt: "Text",
   xlsx: "Excel (.xlsx)",
   ods: "OpenDocument (.ods)",
-  odt: "OpenDocument Text (.odt)",
   md: "Markdown (.md)",
   html: "HTML",
   json: "JSON",
@@ -173,8 +172,7 @@ export class ImportSpreadsheetModal extends Modal {
     const isDelimited =
       this.format === "csv" || this.format === "tsv" || this.format === "txt";
     const supportsFormulas = this.format === "xlsx" || this.format === "ods";
-    const supportsDecimal =
-      isDelimited || this.format === "html" || this.format === "odt";
+    const supportsDecimal = isDelimited || this.format === "html";
 
     if (isDelimited) {
       new Setting(this.dynamicEl).setName(t("imp.delim")).addDropdown((dd) =>
