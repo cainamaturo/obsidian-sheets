@@ -1967,10 +1967,7 @@ export class VirtualGrid extends Component {
   }
 
   private clearRenderedCaches(): void {
-    this.cellsLayerEl.empty();
-    this.frozenRowsLayerEl.empty();
-    this.frozenColsLayerEl.empty();
-    this.frozenCornerLayerEl.empty();
+    for (const el of this.renderedCells.values()) el.remove();
     for (const el of this.renderedColHeaders.values()) el.remove();
     for (const el of this.renderedRowHeaders.values()) el.remove();
     this.renderedCells.clear();
@@ -2411,7 +2408,20 @@ export class VirtualGrid extends Component {
     }
   }
 
+  private getOverlayLayer(
+    inFrozenRows: boolean,
+    inFrozenCols: boolean,
+  ): HTMLElement {
+    if (inFrozenRows && inFrozenCols) return this.frozenCornerLayerEl;
+    if (inFrozenRows) return this.frozenRowsLayerEl;
+    if (inFrozenCols) return this.frozenColsLayerEl;
+    return this.sizerEl;
+  }
+
   private updateSelectionOverlay(): void {
+    const sheet = this.store.getActiveSheet();
+    const frozenRows = sheet.frozenRows ?? 0;
+    const frozenCols = sheet.frozenCols ?? 0;
     const active = this.store.getActiveCell();
     const sel = this.store.getSelection();
     const rowHdrW = this.getRowHeaderWidth();
@@ -2421,6 +2431,11 @@ export class VirtualGrid extends Component {
     const ar1 = activeMerge ? activeMerge.end.row : active.row;
     const ac0 = activeMerge ? activeMerge.start.col : active.col;
     const ac1 = activeMerge ? activeMerge.end.col : active.col;
+
+    const activeLayer = this.getOverlayLayer(ar0 < frozenRows, ac0 < frozenCols);
+    if (this.activeBoxEl.parentElement !== activeLayer) {
+      activeLayer.appendChild(this.activeBoxEl);
+    }
 
     const ax = rowHdrW + this.getColLeft(ac0);
     const ay = colHdrH + this.getRowTop(ar0);
@@ -2445,6 +2460,14 @@ export class VirtualGrid extends Component {
       (sel.start.row !== sel.end.row || sel.start.col !== sel.end.col);
     this.selectionEl.toggleClass("os-hidden", !isMulti);
     if (isMulti) {
+      const selLayer = this.getOverlayLayer(
+        sel.end.row < frozenRows,
+        sel.end.col < frozenCols,
+      );
+      if (this.selectionEl.parentElement !== selLayer) {
+        selLayer.appendChild(this.selectionEl);
+      }
+
       const sx = rowHdrW + this.getColLeft(sel.start.col);
       const sy = colHdrH + this.getRowTop(sel.start.row);
       const sw =
@@ -2470,7 +2493,17 @@ export class VirtualGrid extends Component {
       this.fillPreviewEl.addClass("os-hidden");
       return;
     }
+    const sheet = this.store.getActiveSheet();
+    const frozenRows = sheet.frozenRows ?? 0;
+    const frozenCols = sheet.frozenCols ?? 0;
     const tgt = normalizeRange(this.dragFillTarget);
+    const fillLayer = this.getOverlayLayer(
+      tgt.end.row < frozenRows,
+      tgt.end.col < frozenCols,
+    );
+    if (this.fillPreviewEl.parentElement !== fillLayer) {
+      fillLayer.appendChild(this.fillPreviewEl);
+    }
     const x = this.getRowHeaderWidth() + this.getColLeft(tgt.start.col);
     const y = this.getColHeaderHeight() + this.getRowTop(tgt.start.row);
     const w =

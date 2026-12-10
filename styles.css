@@ -1930,7 +1930,7 @@
   background-color: var(--os-accent-tint);
   border: 1px solid var(--os-accent);
   pointer-events: none;
-  z-index: 12;
+  z-index: 4;
 }
 
 .os-fill-preview {
@@ -1943,7 +1943,7 @@
   border: 1px dashed var(--os-accent);
   background-color: var(--os-accent-tint);
   pointer-events: none;
-  z-index: 13;
+  z-index: 5;
 }
 
 .os-active-box {
@@ -1955,6 +1955,24 @@
   transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
   border: 2px solid var(--os-accent);
   pointer-events: none;
+  z-index: 6;
+}
+
+.os-frozen-cols-layer > .os-selection-box,
+.os-frozen-rows-layer > .os-selection-box,
+.os-frozen-corner-layer > .os-selection-box {
+  z-index: 12;
+}
+
+.os-frozen-cols-layer > .os-fill-preview,
+.os-frozen-rows-layer > .os-fill-preview,
+.os-frozen-corner-layer > .os-fill-preview {
+  z-index: 13;
+}
+
+.os-frozen-cols-layer > .os-active-box,
+.os-frozen-rows-layer > .os-active-box,
+.os-frozen-corner-layer > .os-active-box {
   z-index: 14;
 }
 

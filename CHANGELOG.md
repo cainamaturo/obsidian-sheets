@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CHANGELOG.md` and automated release-notes extraction in the GitHub Actions release workflow.
 
 ### Fixed
+- Kept active cell and range selection borders strictly below frozen rows and columns when scrolling normal cells, while pinning selection borders inside frozen layers when a frozen cell is selected.
 - Preserved cell format types and symbols (currency, percentage, number, auto, date, and text) — including column-inherited formats — when increasing or decreasing decimal places.
 - Fixed `.xlsx` and `.ods` XML parsers so self-closing empty cells (`<c .../>`) and style entries (`<xf .../>`) no longer swallow the following cell (e.g., emptying Column A on import) or shift style/date indices.
 
