@@ -215,6 +215,44 @@ export class MobileBar extends Component {
         .setIcon("palette")
         .onClick(() => openColorMenu(evt, this.store)),
     );
+    menu.addSeparator();
+    const vAligns: Array<{ val: "top" | "middle" | "bottom"; key: "tb.vAlignT" | "tb.vAlignM" | "tb.vAlignB" }> = [
+      { val: "top", key: "tb.vAlignT" },
+      { val: "middle", key: "tb.vAlignM" },
+      { val: "bottom", key: "tb.vAlignB" },
+    ];
+    for (const va of vAligns) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t(va.key))
+          .setChecked((s?.vAlign ?? "middle") === va.val)
+          .onClick(() =>
+            this.store.updateRangeStyle((cur) => ({ ...(cur ?? {}), vAlign: va.val })),
+          ),
+      );
+    }
+    menu.addSeparator();
+    const fonts: Array<{ val: string | undefined; label: string }> = [
+      { val: undefined, label: `${t("tb.font")}: ${t("fmt.default")}` },
+      { val: "sans", label: `${t("tb.font")}: ${t("font.sans")}` },
+      { val: "serif", label: `${t("tb.font")}: ${t("font.serif")}` },
+      { val: "mono", label: `${t("tb.font")}: ${t("font.mono")}` },
+    ];
+    for (const f of fonts) {
+      menu.addItem((item) =>
+        item
+          .setTitle(f.label)
+          .setChecked(s?.fontFamily === f.val)
+          .onClick(() =>
+            this.store.updateRangeStyle((cur) => {
+              const next = { ...(cur ?? {}) };
+              if (f.val) next.fontFamily = f.val;
+              else delete next.fontFamily;
+              return next;
+            }),
+          ),
+      );
+    }
     menu.showAtMouseEvent(evt);
   }
 }

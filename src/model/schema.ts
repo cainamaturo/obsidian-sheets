@@ -14,8 +14,10 @@ import {
 import {
   BORDER_STYLES,
   CELL_ALIGNS,
+  CELL_VALIGNS,
   FORMAT_TYPES,
   isValidColorValue,
+  sanitizeFontFamily,
   TEXT_OVERFLOW_MODES,
   type BorderEdge,
   type BorderStyleKind,
@@ -24,6 +26,7 @@ import {
   type CellData,
   type CellFormat,
   type CellStyle,
+  type CellVAlign,
   type ColumnMeta,
   type FormatType,
   type RowMeta,
@@ -42,6 +45,7 @@ export type ParseWorkbookResult =
     };
 
 const ALIGN_SET = new Set<string>(CELL_ALIGNS);
+const VALIGN_SET = new Set<string>(CELL_VALIGNS);
 const FORMAT_SET = new Set<string>(FORMAT_TYPES);
 const OVERFLOW_SET = new Set<string>(TEXT_OVERFLOW_MODES);
 const BORDER_STYLE_SET = new Set<string>(BORDER_STYLES);
@@ -319,6 +323,8 @@ function parseStyle(raw: unknown): CellStyle | undefined {
   if (raw.italic === true) style.italic = true;
   if (raw.strike === true) style.strike = true;
   if (raw.code === true) style.code = true;
+  const font = sanitizeFontFamily(raw.fontFamily);
+  if (font) style.fontFamily = font;
   if (
     typeof raw.fontSize === "number" &&
     Number.isFinite(raw.fontSize) &&
@@ -329,6 +335,9 @@ function parseStyle(raw: unknown): CellStyle | undefined {
   }
   if (typeof raw.align === "string" && ALIGN_SET.has(raw.align)) {
     style.align = raw.align as CellAlign;
+  }
+  if (typeof raw.vAlign === "string" && VALIGN_SET.has(raw.vAlign)) {
+    style.vAlign = raw.vAlign as CellVAlign;
   }
   if (typeof raw.overflow === "string" && OVERFLOW_SET.has(raw.overflow)) {
     style.overflow = raw.overflow as TextOverflowMode;
@@ -456,10 +465,13 @@ function extractLegacyCell(rawV: unknown): CellData | undefined {
   if (rawV.bl === 1 || rawV.bl === true) style.bold = true;
   if (rawV.it === 1 || rawV.it === true) style.italic = true;
   if (rawV.cl === 1 || rawV.cl === true) style.strike = true;
-  // Luckysheet/FortuneSheet ht: 0 = center, 1 = left, 2 = right
+  // Luckysheet/FortuneSheet ht: 0 = center, 1 = left, 2 = right; vt: 0 = middle, 1 = top, 2 = bottom
   if (rawV.ht === 0) style.align = "center";
   else if (rawV.ht === 1) style.align = "left";
   else if (rawV.ht === 2) style.align = "right";
+  if (rawV.vt === 0) style.vAlign = "middle";
+  else if (rawV.vt === 1) style.vAlign = "top";
+  else if (rawV.vt === 2) style.vAlign = "bottom";
 
   const cleanedStyle = cleanCellStyle(style);
   if (cleanedStyle) cell.s = cleanedStyle;

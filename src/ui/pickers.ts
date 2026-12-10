@@ -5,13 +5,16 @@ import {
   BORDER_STYLES,
   HEX_COLOR_RE,
   isSemanticColor,
+  sanitizeFontFamily,
   SEMANTIC_COLORS,
   type BorderStyleKind,
   type CellFormat,
+  type CellVAlign,
   type ColorValue,
   type SemanticColor,
 } from "../model/types";
 import type { BorderPreset, WorkbookStore } from "../state/store";
+import { fontFamilyToCss } from "./cellStyles";
 
 export const SEMANTIC_COLOR_KEYS: Record<SemanticColor, TranslationKey> = {
   red: "clr.red",
@@ -312,6 +315,155 @@ export function buildBorderPickerContent(
 }
 
 export const FONT_SIZE_PRESETS = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36];
+
+export const FONT_FAMILY_CHOICES = [
+  "Inter",
+  "Arial",
+  "Verdana",
+  "Georgia",
+  "Times New Roman",
+  "Courier New",
+];
+
+const VALIGN_SVG_PATHS: Record<CellVAlign, string> = {
+  top: "M4 5h16M12 9v10M8 13l4-4 4 4",
+  middle: "M4 12h16M12 3v5M9 5l3 3 3-3M12 21v-5M9 19l3-3 3 3",
+  bottom: "M4 19h16M12 5v10M8 11l4 4 4-4",
+};
+
+export function renderVAlignIcon(container: HTMLElement, vAlign: CellVAlign): void {
+  container.empty();
+  const svg = container.createSvg("svg", {
+    attr: {
+      viewBox: "0 0 24 24",
+      width: "16",
+      height: "16",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": "2",
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+    },
+  });
+  svg.createSvg("path", { attr: { d: VALIGN_SVG_PATHS[vAlign] } });
+}
+
+export function buildVAlignMenuContent(
+  panelEl: HTMLElement,
+  currentVAlign: CellVAlign | undefined,
+  onPick: (vAlign: CellVAlign) => void,
+  close: () => void,
+): void {
+  const items: Array<{ value: CellVAlign; labelKey: TranslationKey }> = [
+    { value: "top", labelKey: "tb.vAlignT" },
+    { value: "middle", labelKey: "tb.vAlignM" },
+    { value: "bottom", labelKey: "tb.vAlignB" },
+  ];
+  const effective = currentVAlign ?? "middle";
+  for (const item of items) {
+    const active = effective === item.value;
+    const btn = panelEl.createEl("button", {
+      cls: active ? "os-pop-item is-selected" : "os-pop-item",
+      attr: { type: "button", role: "menuitem" },
+    });
+    const left = btn.createSpan({ cls: "os-pop-item-lead" });
+    const icon = left.createSpan({ cls: "os-tb-icon", attr: { "aria-hidden": "true" } });
+    renderVAlignIcon(icon, item.value);
+    left.createSpan({ text: t(item.labelKey) });
+    if (active) {
+      const chk = btn.createSpan({ cls: "os-pop-check", attr: { "aria-hidden": "true" } });
+      setIcon(chk, "check");
+    }
+    btn.addEventListener("click", () => {
+      onPick(item.value);
+      close();
+    });
+  }
+}
+
+export function buildFontFamilyMenuContent(
+  panelEl: HTMLElement,
+  currentFont: string | undefined,
+  onPick: (font: string | undefined) => void,
+  close: () => void,
+): void {
+  const addItem = (label: string, value: string | undefined): void => {
+    const active =
+      value === undefined
+        ? currentFont === undefined
+        : currentFont?.toLowerCase() === value.toLowerCase();
+    const btn = panelEl.createEl("button", {
+      cls: active ? "os-pop-item os-font-preview-item is-selected" : "os-pop-item os-font-preview-item",
+      attr: { type: "button", role: "menuitem" },
+    });
+    if (value) {
+      btn.setCssProps({ "--os-font-family": fontFamilyToCss(value) });
+    }
+    btn.createSpan({ text: label });
+    if (active) {
+      const chk = btn.createSpan({ cls: "os-pop-check", attr: { "aria-hidden": "true" } });
+      setIcon(chk, "check");
+    }
+    btn.addEventListener("click", () => {
+      onPick(value);
+      close();
+    });
+  };
+
+  addItem(t("fmt.default"), undefined);
+  panelEl.createDiv({ cls: "os-pop-divider" });
+  addItem(t("font.sans"), "sans");
+  addItem(t("font.serif"), "serif");
+  addItem(t("font.mono"), "mono");
+  panelEl.createDiv({ cls: "os-pop-divider" });
+  for (const family of FONT_FAMILY_CHOICES) {
+    addItem(family, family);
+  }
+  panelEl.createDiv({ cls: "os-pop-divider" });
+
+  const customRow = panelEl.createDiv({ cls: "os-custom-color-row" });
+  const input = customRow.createEl("input", {
+    type: "text",
+    cls: "os-color-hex-input",
+    attr: {
+      placeholder: t("font.customPh"),
+      "aria-label": t("tb.font"),
+      maxlength: "64",
+      spellcheck: "false",
+    },
+  });
+  if (
+    currentFont &&
+    currentFont !== "sans" &&
+    currentFont !== "serif" &&
+    currentFont !== "mono" &&
+    !FONT_FAMILY_CHOICES.some((f) => f.toLowerCase() === currentFont.toLowerCase())
+  ) {
+    input.value = currentFont;
+  }
+
+  const applyCustom = (): void => {
+    const clean = sanitizeFontFamily(input.value);
+    if (!clean) return;
+    onPick(clean);
+    close();
+  };
+
+  input.addEventListener("keydown", (evt) => {
+    if (evt.key === "Enter") {
+      evt.preventDefault();
+      applyCustom();
+    }
+  });
+
+  const applyBtn = customRow.createEl("button", {
+    cls: "os-custom-color-apply",
+    text: t("clr.apply"),
+    attr: { type: "button" },
+  });
+  applyBtn.addEventListener("click", applyCustom);
+}
 
 export function buildFontSizeMenuContent(
   panelEl: HTMLElement,

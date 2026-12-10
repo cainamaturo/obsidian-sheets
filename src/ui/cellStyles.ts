@@ -29,9 +29,17 @@ function formatBorderCss(edge: BorderEdge): string {
   return `${w} ${st} ${color}`;
 }
 
+export function fontFamilyToCss(font: string | undefined): string {
+  if (!font) return "";
+  if (font === "sans") return "var(--font-interface)";
+  if (font === "serif") return 'Georgia, "Times New Roman", serif';
+  if (font === "mono") return "var(--font-monospace)";
+  return `"${font}", var(--font-text)`;
+}
+
 /**
- * Applies semantic or custom hex colors, font size, and custom borders
- * to a grid cell or embedded table cell via CSS classes + dynamic CSS custom properties.
+ * Applies semantic or custom hex colors, font family, font size, vertical alignment,
+ * and custom borders to a grid cell or embedded table cell via CSS classes + custom properties.
  */
 export function applyCellVisualStyles(
   el: HTMLElement,
@@ -40,6 +48,7 @@ export function applyCellVisualStyles(
   const props: Record<string, string> = {
     "--os-custom-bg": "",
     "--os-custom-fg": "",
+    "--os-font-family": "",
     "--os-font-size": "",
     "--os-bt": "",
     "--os-br": "",
@@ -51,6 +60,12 @@ export function applyCellVisualStyles(
   if (style?.italic) el.addClass("os-italic");
   if (style?.strike) el.addClass("os-strike");
   if (style?.code) el.addClass("os-code");
+  if (style?.vAlign) el.addClass(`os-valign-${style.vAlign}`);
+
+  if (style?.fontFamily) {
+    el.addClass("os-has-font-family");
+    props["--os-font-family"] = fontFamilyToCss(style.fontFamily);
+  }
 
   if (style?.fontSize) {
     el.addClass("os-has-font-size");

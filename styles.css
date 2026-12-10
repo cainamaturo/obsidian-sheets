@@ -178,6 +178,14 @@
   line-height: 1;
 }
 
+.os-tb-font-label {
+  display: block;
+  max-inline-size: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .os-tb-divider {
   inline-size: 1px;
   block-size: 18px;
@@ -755,6 +763,9 @@
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-align-left { text-align: start; }
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-align-center { text-align: center; }
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-align-right { text-align: end; }
+.internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-valign-top { vertical-align: top; }
+.internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-valign-middle { vertical-align: middle; }
+.internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-valign-bottom { vertical-align: bottom; }
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-numeric { font-variant-numeric: tabular-nums; }
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-bold { font-weight: var(--font-semibold); }
 .internal-embed.os-sheet-embed table.os-embed-table .os-embed-cell.os-italic { font-style: italic; }
@@ -853,6 +864,16 @@
 .os-pop-check {
   display: inline-flex;
   color: var(--interactive-accent);
+}
+
+.os-pop-item-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-2-2);
+}
+
+.os-font-preview-item {
+  font-family: var(--os-font-family, var(--font-text));
 }
 
 .os-pop-check svg {
@@ -1430,6 +1451,11 @@
   font-size: var(--font-ui-small);
 }
 
+.os-cell.os-has-font-family,
+.os-embed-cell.os-has-font-family {
+  font-family: var(--os-font-family);
+}
+
 .os-cell.os-has-font-size,
 .os-embed-cell.os-has-font-size {
   font-size: var(--os-font-size);
@@ -1484,6 +1510,21 @@
   white-space: normal;
   overflow-wrap: break-word;
   align-items: flex-start;
+  padding-block: var(--size-2-1);
+}
+
+.os-cell.os-valign-top {
+  align-items: flex-start;
+  padding-block: var(--size-2-1);
+}
+
+.os-cell.os-valign-middle {
+  align-items: center;
+  padding-block: 0;
+}
+
+.os-cell.os-valign-bottom {
+  align-items: flex-end;
   padding-block: var(--size-2-1);
 }
 

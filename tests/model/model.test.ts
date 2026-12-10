@@ -130,6 +130,33 @@ describe("document model and schema validation", () => {
     }
   });
 
+  it("validates vertical alignment and sanitizes font family names", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      sheets: [
+        {
+          id: "sh_font",
+          name: "Typography",
+          rowCount: 5,
+          colCount: 3,
+          cells: {
+            A1: { v: "Top", s: { vAlign: "top", fontFamily: "serif" } },
+            A2: { v: "Bot", s: { vAlign: "bottom", fontFamily: "JetBrains Mono;color:red{}" } },
+            A3: { v: "Bad", s: { vAlign: "diagonal", fontFamily: "   " } },
+          },
+        },
+      ],
+    });
+    const parsed = parseWorkbookJson(raw);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      const sh = parsed.workbook.sheets[0]!;
+      expect(getCell(sh, 0, 0)?.s).toEqual({ vAlign: "top", fontFamily: "serif" });
+      expect(getCell(sh, 1, 0)?.s).toEqual({ vAlign: "bottom", fontFamily: "JetBrains Monocolor:red" });
+      expect(getCell(sh, 2, 0)?.s).toBeUndefined();
+    }
+  });
+
   it("prunes cleared cells so sparse storage stays clean", () => {
     const wb = createEmptyWorkbook();
     const sheet = wb.sheets[0]!;

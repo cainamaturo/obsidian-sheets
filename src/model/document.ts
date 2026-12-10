@@ -7,7 +7,9 @@ import {
 } from "./address";
 import {
   BORDER_STYLES,
+  CELL_VALIGNS,
   isValidColorValue,
+  sanitizeFontFamily,
   TEXT_OVERFLOW_MODES,
   type BorderEdge,
   type CellBorders,
@@ -178,6 +180,8 @@ export function cleanCellStyle(
   if (style.italic) out.italic = true;
   if (style.strike) out.strike = true;
   if (style.code) out.code = true;
+  const font = sanitizeFontFamily(style.fontFamily);
+  if (font) out.fontFamily = font;
   if (
     typeof style.fontSize === "number" &&
     Number.isFinite(style.fontSize) &&
@@ -187,6 +191,12 @@ export function cleanCellStyle(
     out.fontSize = Math.round(style.fontSize);
   }
   if (style.align) out.align = style.align;
+  if (
+    style.vAlign &&
+    (CELL_VALIGNS as readonly string[]).includes(style.vAlign)
+  ) {
+    out.vAlign = style.vAlign;
+  }
   if (
     style.overflow &&
     (TEXT_OVERFLOW_MODES as readonly string[]).includes(style.overflow)

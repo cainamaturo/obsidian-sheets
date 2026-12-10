@@ -4,6 +4,7 @@ import { t, type TranslationKey } from "../i18n/index";
 import type {
   BorderStyleKind,
   CellAlign,
+  CellVAlign,
   ColorValue,
   TextOverflowMode,
 } from "../model/types";
@@ -12,9 +13,12 @@ import { insertAutoSum } from "./menus";
 import {
   buildBorderPickerContent,
   buildColorPickerContent,
+  buildFontFamilyMenuContent,
   buildFontSizeMenuContent,
   buildFormatMenuContent,
+  buildVAlignMenuContent,
   colorValueToCssVar,
+  renderVAlignIcon,
 } from "./pickers";
 import type { PopoverManager } from "./Popover";
 import type { VirtualGrid } from "./VirtualGrid";
@@ -46,6 +50,8 @@ export class SheetToolbar extends Component {
   private boldBtn!: HTMLButtonElement;
   private italicBtn!: HTMLButtonElement;
   private strikeBtn!: HTMLButtonElement;
+  private fontBtn!: HTMLButtonElement;
+  private fontLabelEl!: HTMLElement;
   private fontSizeBtn!: HTMLButtonElement;
   private fontSizeLabelEl!: HTMLElement;
   private fgBtn!: HTMLButtonElement;
@@ -54,6 +60,8 @@ export class SheetToolbar extends Component {
   private bgBarEl!: HTMLElement;
   private borderBtn!: HTMLButtonElement;
   private alignBtns = new Map<CellAlign, HTMLButtonElement>();
+  private vAlignBtn!: HTMLButtonElement;
+  private vAlignIconEl!: HTMLElement;
   private formatBtn!: HTMLButtonElement;
   private formatLabelEl!: HTMLElement;
   private overflowBtn!: HTMLButtonElement;
@@ -126,6 +134,52 @@ export class SheetToolbar extends Component {
       () => this.toggleFlag("strike"),
       "os-tb-secondary",
     );
+
+    // Font family dropdown
+    this.fontBtn = textGroup.createEl("button", {
+      cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-secondary",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.font"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    this.fontLabelEl = this.fontBtn.createSpan({
+      cls: "os-tb-format-label os-tb-font-label",
+      text: t("tb.fontShort"),
+    });
+    const fontChev = this.fontBtn.createSpan({
+      cls: "os-tb-chevron",
+      attr: { "aria-hidden": "true" },
+    });
+    setIcon(fontChev, "chevron-down");
+    this.registerDomEvent(this.fontBtn, "click", () => {
+      const active = this.store.getActiveCell();
+      const curFont = this.store.getCellData(active.row, active.col)?.s?.fontFamily;
+      this.popovers.toggle(
+        "font-family",
+        this.fontBtn,
+        (panel, close) => {
+          buildFontFamilyMenuContent(
+            panel,
+            curFont,
+            (nextFont) => {
+              this.store.updateRangeStyle((s) => {
+                const next = { ...(s ?? {}) };
+                if (nextFont) next.fontFamily = nextFont;
+                else delete next.fontFamily;
+                return next;
+              });
+              this.grid.focus();
+            },
+            close,
+          );
+        },
+        { role: "menu", label: t("tb.font") },
+      );
+    });
 
     // Font size toggle dropdown
     this.fontSizeBtn = textGroup.createEl("button", {
@@ -346,6 +400,43 @@ export class SheetToolbar extends Component {
       ),
     );
 
+    // Vertical alignment dropdown
+    this.vAlignBtn = alignGroup.createEl("button", {
+      cls: "clickable-icon os-tb-btn",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.vAlign"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    this.vAlignIconEl = this.vAlignBtn.createSpan({
+      cls: "os-tb-icon",
+      attr: { "aria-hidden": "true" },
+    });
+    renderVAlignIcon(this.vAlignIconEl, "middle");
+    this.registerDomEvent(this.vAlignBtn, "click", () => {
+      const active = this.store.getActiveCell();
+      const curVAlign = this.store.getCellData(active.row, active.col)?.s?.vAlign;
+      this.popovers.toggle(
+        "valign",
+        this.vAlignBtn,
+        (panel, close) => {
+          buildVAlignMenuContent(
+            panel,
+            curVAlign,
+            (nextVAlign: CellVAlign) => {
+              this.store.updateRangeStyle((s) => ({ ...(s ?? {}), vAlign: nextVAlign }));
+              this.grid.focus();
+            },
+            close,
+          );
+        },
+        { role: "menu", label: t("tb.vAlign") },
+      );
+    });
+
     this.addDivider();
 
     const formatGroup = this.makeGroup(t("tb.grp.fmt"));
@@ -509,6 +600,21 @@ export class SheetToolbar extends Component {
     for (const [align, btn] of this.alignBtns) {
       btn.setAttribute("aria-pressed", String(s?.align === align));
     }
+
+    const activeVAlign: CellVAlign = s?.vAlign ?? "middle";
+    renderVAlignIcon(this.vAlignIconEl, activeVAlign);
+    this.vAlignBtn.toggleClass("is-active", s?.vAlign !== undefined);
+
+    const fontLabel =
+      s?.fontFamily === "sans"
+        ? "Sans"
+        : s?.fontFamily === "serif"
+          ? t("font.serif")
+          : s?.fontFamily === "mono"
+            ? "Mono"
+            : s?.fontFamily ?? t("tb.fontShort");
+    this.fontLabelEl.setText(fontLabel);
+    this.fontBtn.toggleClass("is-active", s?.fontFamily !== undefined);
 
     this.fontSizeLabelEl.setText(s?.fontSize ? String(s.fontSize) : t("tb.sizeShort"));
 

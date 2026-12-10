@@ -52,6 +52,18 @@ export function isValidColorValue(value: unknown): value is ColorValue {
 export const CELL_ALIGNS = ["left", "center", "right"] as const;
 export type CellAlign = (typeof CELL_ALIGNS)[number];
 
+export const CELL_VALIGNS = ["top", "middle", "bottom"] as const;
+export type CellVAlign = (typeof CELL_VALIGNS)[number];
+
+export const FONT_PRESET_IDS = ["sans", "serif", "mono"] as const;
+export type FontPresetId = (typeof FONT_PRESET_IDS)[number];
+
+export function sanitizeFontFamily(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw.replace(/[;{}<>"'`\\\r\n]/g, "").trim().slice(0, 64);
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
 export const FORMAT_TYPES = [
   "auto",
   "text",
@@ -74,8 +86,10 @@ export interface CellStyle {
   italic?: boolean;
   strike?: boolean;
   code?: boolean;
+  fontFamily?: string;
   fontSize?: number;
   align?: CellAlign;
+  vAlign?: CellVAlign;
   /** Legacy boolean kept only for backward-compatible reading; canonical field is `overflow`. */
   wrap?: boolean;
   overflow?: TextOverflowMode;
