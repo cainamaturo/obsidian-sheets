@@ -13,7 +13,7 @@ import { insertAutoSum } from "./menus";
 import {
   buildBorderPickerContent,
   buildColorPickerContent,
-  buildFontFamilyMenuContent,
+  // buildFontFamilyMenuContent, // Font selector deferred
   buildFontSizeMenuContent,
   buildFormatMenuContent,
   buildVAlignMenuContent,
@@ -50,8 +50,9 @@ export class SheetToolbar extends Component {
   private boldBtn!: HTMLButtonElement;
   private italicBtn!: HTMLButtonElement;
   private strikeBtn!: HTMLButtonElement;
-  private fontBtn!: HTMLButtonElement;
-  private fontLabelEl!: HTMLElement;
+  // Font selector deferred:
+  // private fontBtn!: HTMLButtonElement;
+  // private fontLabelEl!: HTMLElement;
   private fontSizeBtn!: HTMLButtonElement;
   private fontSizeLabelEl!: HTMLElement;
   private fgBtn!: HTMLButtonElement;
@@ -135,7 +136,7 @@ export class SheetToolbar extends Component {
       "os-tb-secondary",
     );
 
-    // Font family dropdown
+    /* Font family dropdown (deferred — uncomment with fontBtn/buildFontFamilyMenuContent to re-enable)
     this.fontBtn = textGroup.createEl("button", {
       cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-secondary",
       attr: {
@@ -180,6 +181,7 @@ export class SheetToolbar extends Component {
         { role: "menu", label: t("tb.font") },
       );
     });
+    */
 
     // Font size toggle dropdown
     this.fontSizeBtn = textGroup.createEl("button", {
@@ -605,6 +607,7 @@ export class SheetToolbar extends Component {
     renderVAlignIcon(this.vAlignIconEl, activeVAlign);
     this.vAlignBtn.toggleClass("is-active", s?.vAlign !== undefined);
 
+    /* Font family label sync (deferred)
     const fontLabel =
       s?.fontFamily === "sans"
         ? "Sans"
@@ -615,6 +618,7 @@ export class SheetToolbar extends Component {
             : s?.fontFamily ?? t("tb.fontShort");
     this.fontLabelEl.setText(fontLabel);
     this.fontBtn.toggleClass("is-active", s?.fontFamily !== undefined);
+    */
 
     this.fontSizeLabelEl.setText(s?.fontSize ? String(s.fontSize) : t("tb.sizeShort"));
 

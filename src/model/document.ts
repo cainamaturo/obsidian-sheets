@@ -9,7 +9,6 @@ import {
   BORDER_STYLES,
   CELL_VALIGNS,
   isValidColorValue,
-  sanitizeFontFamily,
   TEXT_OVERFLOW_MODES,
   type BorderEdge,
   type CellBorders,
@@ -180,8 +179,9 @@ export function cleanCellStyle(
   if (style.italic) out.italic = true;
   if (style.strike) out.strike = true;
   if (style.code) out.code = true;
-  const font = sanitizeFontFamily(style.fontFamily);
-  if (font) out.fontFamily = font;
+  // Font family selection deferred — re-enable with sanitizeFontFamily(style.fontFamily) if desired.
+  // const font = sanitizeFontFamily(style.fontFamily);
+  // if (font) out.fontFamily = font;
   if (
     typeof style.fontSize === "number" &&
     Number.isFinite(style.fontSize) &&

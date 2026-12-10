@@ -231,6 +231,7 @@ export class MobileBar extends Component {
           ),
       );
     }
+    /* Font family selection (deferred — uncomment to re-enable on mobile)
     menu.addSeparator();
     const fonts: Array<{ val: string | undefined; label: string }> = [
       { val: undefined, label: `${t("tb.font")}: ${t("fmt.default")}` },
@@ -253,6 +254,7 @@ export class MobileBar extends Component {
           ),
       );
     }
+    */
     menu.showAtMouseEvent(evt);
   }
 }

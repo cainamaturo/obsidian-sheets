@@ -17,7 +17,6 @@ import {
   CELL_VALIGNS,
   FORMAT_TYPES,
   isValidColorValue,
-  sanitizeFontFamily,
   TEXT_OVERFLOW_MODES,
   type BorderEdge,
   type BorderStyleKind,
@@ -323,8 +322,9 @@ function parseStyle(raw: unknown): CellStyle | undefined {
   if (raw.italic === true) style.italic = true;
   if (raw.strike === true) style.strike = true;
   if (raw.code === true) style.code = true;
-  const font = sanitizeFontFamily(raw.fontFamily);
-  if (font) style.fontFamily = font;
+  // Font family selection deferred — re-enable with sanitizeFontFamily(raw.fontFamily) if desired.
+  // const font = sanitizeFontFamily(raw.fontFamily);
+  // if (font) style.fontFamily = font;
   if (
     typeof raw.fontSize === "number" &&
     Number.isFinite(raw.fontSize) &&

@@ -130,7 +130,7 @@ describe("document model and schema validation", () => {
     }
   });
 
-  it("validates vertical alignment and sanitizes font family names", () => {
+  it("validates vertical alignment and ignores deferred fontFamily fields", () => {
     const raw = JSON.stringify({
       version: 1,
       sheets: [
@@ -141,8 +141,8 @@ describe("document model and schema validation", () => {
           colCount: 3,
           cells: {
             A1: { v: "Top", s: { vAlign: "top", fontFamily: "serif" } },
-            A2: { v: "Bot", s: { vAlign: "bottom", fontFamily: "JetBrains Mono;color:red{}" } },
-            A3: { v: "Bad", s: { vAlign: "diagonal", fontFamily: "   " } },
+            A2: { v: "Bot", s: { vAlign: "bottom" } },
+            A3: { v: "Bad", s: { vAlign: "diagonal" } },
           },
         },
       ],
@@ -151,8 +151,8 @@ describe("document model and schema validation", () => {
     expect(parsed.ok).toBe(true);
     if (parsed.ok) {
       const sh = parsed.workbook.sheets[0]!;
-      expect(getCell(sh, 0, 0)?.s).toEqual({ vAlign: "top", fontFamily: "serif" });
-      expect(getCell(sh, 1, 0)?.s).toEqual({ vAlign: "bottom", fontFamily: "JetBrains Monocolor:red" });
+      expect(getCell(sh, 0, 0)?.s).toEqual({ vAlign: "top" });
+      expect(getCell(sh, 1, 0)?.s).toEqual({ vAlign: "bottom" });
       expect(getCell(sh, 2, 0)?.s).toBeUndefined();
     }
   });
