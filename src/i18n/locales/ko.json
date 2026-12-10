@@ -121,7 +121,6 @@
   "tb.vAlignB": "Align bottom",
   "tb.numFmt": "숫자 서식",
   "tb.cellType": "Cell type",
-  "tb.typeShort": "Type",
   "tb.auto": "자동",
   "tb.wrap.over": "텍스트 줄 바꿈: 넘침",
   "tb.wrap.wrap": "텍스트 줄 바꿈: 줄 바꿈",

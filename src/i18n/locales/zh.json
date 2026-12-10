@@ -121,7 +121,6 @@
   "tb.vAlignB": "Align bottom",
   "tb.numFmt": "数字格式",
   "tb.cellType": "Cell type",
-  "tb.typeShort": "Type",
   "tb.auto": "自动",
   "tb.wrap.over": "文本换行：溢出",
   "tb.wrap.wrap": "文本换行：自动换行",

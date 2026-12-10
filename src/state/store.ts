@@ -430,7 +430,11 @@ export class WorkbookStore {
   }
 
   updateRangeStyle(
-    updater: (current: CellStyle | undefined) => CellStyle | undefined,
+    updater: (
+      current: CellStyle | undefined,
+      row: number,
+      col: number,
+    ) => CellStyle | undefined,
     range?: CellRange,
   ): void {
     const sheet = this.getActiveSheet();
@@ -442,7 +446,9 @@ export class WorkbookStore {
     for (let r = norm.start.row; r <= norm.end.row; r++) {
       for (let c = norm.start.col; c <= norm.end.col; c++) {
         const prev = cloneCell(getCell(sheet, r, c));
-        const nextStyle = cleanCellStyle(updater(prev?.s ? { ...prev.s } : undefined));
+        const nextStyle = cleanCellStyle(
+          updater(prev?.s ? { ...prev.s } : undefined, r, c),
+        );
         const next = cleanCellData({
           v: prev?.v,
           f: prev?.f,
@@ -471,6 +477,41 @@ export class WorkbookStore {
     });
     this.dirty = true;
     this.emit({ type: "cells", affectedCells: changed });
+  }
+
+  adjustRangeDecimals(
+    delta: -1 | 1,
+    defaultDecimals: number,
+    range?: CellRange,
+  ): void {
+    const sheet = this.getActiveSheet();
+    this.updateRangeStyle((s, r, c) => {
+      const effective = resolveEffectiveFormat(s, getColumnMeta(sheet, c));
+      const fmtType = effective?.type ?? "auto";
+      if (fmtType === "date" || fmtType === "text") {
+        return s;
+      }
+      let cur: number;
+      if (effective?.decimals !== undefined) {
+        cur = effective.decimals;
+      } else if (fmtType === "percent") {
+        cur = 1;
+      } else if (fmtType === "currency" || fmtType === "number") {
+        cur = defaultDecimals;
+      } else {
+        const val = this.getEvaluatedValue(r, c, sheet);
+        if (typeof val === "number" && Number.isFinite(val)) {
+          const norm = Number(val.toFixed(6)).toString();
+          const dot = norm.indexOf(".");
+          cur = dot >= 0 ? norm.length - dot - 1 : 0;
+        } else {
+          cur = defaultDecimals;
+        }
+      }
+      const next = delta < 0 ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
+      const base: CellFormat = effective ? { ...effective } : { type: "auto" };
+      return { ...(s ?? {}), format: { ...base, decimals: next } };
+    }, range);
   }
 
   applyRangeBorders(

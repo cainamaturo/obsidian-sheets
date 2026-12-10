@@ -205,4 +205,57 @@ describe("WorkbookStore and undo/redo history", () => {
     expect(store.getActiveSheet().rowCount).toBe(15);
     expect(store.getActiveSheet().colCount).toBe(9);
   });
+
+  it("preserves currency, percent, auto, and non-numeric types when adjusting decimals", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 6, colCount: 5 }));
+    // Column 0: column-level USD currency format
+    store.setColumnFormat(0, { type: "currency", currency: "USD", decimals: 2 });
+    store.setCellRaw(0, 0, "1200");
+    // Column 1: column-level percent format (no explicit decimals -> defaults to 1)
+    store.setColumnFormat(1, { type: "percent" });
+    store.setCellRaw(0, 1, "0.952");
+    // Column 2: plain auto integer
+    store.setCellRaw(0, 2, "7");
+    // Column 3: explicit date cell
+    store.setCellRaw(0, 3, "2027-01-10");
+    store.updateRangeStyle(
+      () => ({ format: { type: "date" } }),
+      { start: { row: 0, col: 3 }, end: { row: 0, col: 3 } },
+    );
+
+    // Increase decimals across all 4 cells
+    store.adjustRangeDecimals(1, 2, { start: { row: 0, col: 0 }, end: { row: 0, col: 3 } });
+    expect(store.getCellData(0, 0)?.s?.format).toEqual({
+      type: "currency",
+      currency: "USD",
+      decimals: 3,
+    });
+    expect(store.getCellData(0, 1)?.s?.format).toEqual({
+      type: "percent",
+      decimals: 2,
+    });
+    expect(store.getCellData(0, 2)?.s?.format).toEqual({
+      type: "auto",
+      decimals: 1,
+    });
+    expect(store.getCellData(0, 3)?.s?.format).toEqual({
+      type: "date",
+    });
+
+    // Decrease decimals back down
+    store.adjustRangeDecimals(-1, 2, { start: { row: 0, col: 0 }, end: { row: 0, col: 2 } });
+    expect(store.getCellData(0, 0)?.s?.format).toEqual({
+      type: "currency",
+      currency: "USD",
+      decimals: 2,
+    });
+    expect(store.getCellData(0, 1)?.s?.format).toEqual({
+      type: "percent",
+      decimals: 1,
+    });
+    expect(store.getCellData(0, 2)?.s?.format).toEqual({
+      type: "auto",
+      decimals: 0,
+    });
+  });
 });

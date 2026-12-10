@@ -1,4 +1,5 @@
 import { App, Menu, Modal, Notice, Setting } from "obsidian";
+import { resolveEffectiveFormat } from "../format/formatter";
 import { getLocalizedFunctionName } from "../i18n/formulaAliases";
 import { getActiveLocale, t, type TranslationKey } from "../i18n/index";
 import { colIndexToLabel, coordToAddress } from "../model/address";
@@ -362,7 +363,10 @@ export function openFormatMenu(
 ): void {
   const menu = new Menu();
   const active = store.getActiveCell();
-  const curFmt = store.getCellData(active.row, active.col)?.s?.format;
+  const curFmt = resolveEffectiveFormat(
+    store.getCellData(active.row, active.col)?.s,
+    getColumnMeta(store.getActiveSheet(), active.col),
+  );
   const curType = curFmt?.type ?? "auto";
 
   const setFmt = (format: CellFormat | undefined): void => {
@@ -430,11 +434,7 @@ export function openFormatMenu(
       .setTitle(t("fmt.incDec"))
       .setIcon("plus")
       .onClick(() => {
-        store.updateRangeStyle((s) => {
-          const base = s?.format ?? { type: "number", decimals: defaultDecimals };
-          const dec = Math.min(6, (base.decimals ?? defaultDecimals) + 1);
-          return { ...(s ?? {}), format: { ...base, decimals: dec } };
-        });
+        store.adjustRangeDecimals(1, defaultDecimals);
       }),
   );
   menu.addItem((item) =>
@@ -442,11 +442,7 @@ export function openFormatMenu(
       .setTitle(t("fmt.decDec"))
       .setIcon("minus")
       .onClick(() => {
-        store.updateRangeStyle((s) => {
-          const base = s?.format ?? { type: "number", decimals: defaultDecimals };
-          const dec = Math.max(0, (base.decimals ?? defaultDecimals) - 1);
-          return { ...(s ?? {}), format: { ...base, decimals: dec } };
-        });
+        store.adjustRangeDecimals(-1, defaultDecimals);
       }),
   );
 

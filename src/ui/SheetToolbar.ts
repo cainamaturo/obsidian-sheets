@@ -546,7 +546,7 @@ export class SheetToolbar extends Component {
 
     const formatGroup = this.makeGroup(t("tb.grp.fmt"));
     this.formatBtn = formatGroup.createEl("button", {
-      cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-type-btn",
+      cls: "clickable-icon os-tb-btn os-tb-format-btn",
       attr: {
         type: "button",
         "aria-label": t("tb.cellType"),
@@ -554,11 +554,6 @@ export class SheetToolbar extends Component {
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
       },
-    });
-    this.formatBtn.createSpan({
-      cls: "os-tb-type-tag",
-      text: t("tb.typeShort"),
-      attr: { "aria-hidden": "true" },
     });
     this.formatIconEl = this.formatBtn.createSpan({
       cls: "os-tb-icon os-tb-type-icon",
@@ -631,13 +626,7 @@ export class SheetToolbar extends Component {
         svg.createSvg("path", { attr: { d: "M7 17h10m0 0-3-3m3 3-3 3" } });
       }
       this.registerDomEvent(btn, "click", () => {
-        const defaultDec = this.callbacks.getDefaultDecimals();
-        this.store.updateRangeStyle((s) => {
-          const base = s?.format ?? { type: "number", decimals: defaultDec };
-          const cur = base.decimals ?? defaultDec;
-          const next = delta < 0 ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
-          return { ...(s ?? {}), format: { ...base, decimals: next } };
-        });
+        this.store.adjustRangeDecimals(delta, this.callbacks.getDefaultDecimals());
         this.grid.focus();
       });
     };
@@ -859,7 +848,6 @@ export class SheetToolbar extends Component {
       text: t("fmt.textShort"),
     };
     this.formatLabelEl.setText(labels[fmtType] ?? t("tb.auto"));
-    this.formatBtn.toggleClass("is-active", fmtType !== "auto");
   }
 
   private installRovingTabindexFallback(): void {

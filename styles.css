@@ -252,58 +252,9 @@
   line-height: 15px;
 }
 
-.os-sheet-root button.os-tb-type-btn {
-  border: 1px solid var(--os-border);
-  background-color: var(--background-primary-alt);
-  color: var(--text-normal);
-  padding: 0 var(--size-2-3);
-  gap: var(--size-2-1);
-}
-
-@media (hover: hover) {
-  .os-sheet-root button.os-tb-type-btn:hover:not([aria-disabled="true"]) {
-    border-color: var(--os-border-strong);
-  }
-}
-
-.os-sheet-root button.os-tb-type-btn[aria-expanded="true"],
-.os-sheet-root button.os-tb-type-btn.is-active {
-  border-color: var(--os-accent);
-  background-color: var(--os-accent-tint);
-  color: var(--os-accent);
-}
-
-.os-tb-type-tag {
-  font-size: var(--font-ui-smaller);
-  font-weight: var(--font-normal);
-  color: var(--text-faint);
-  padding-inline-end: var(--size-2-1);
-  border-inline-end: 1px solid var(--os-border);
-  margin-inline-end: 1px;
-  line-height: 1;
-}
-
-.os-tb-type-btn.is-active .os-tb-type-tag,
-.os-tb-type-btn[aria-expanded="true"] .os-tb-type-tag {
-  color: inherit;
-  opacity: 0.78;
-  border-inline-end-color: currentColor;
-}
-
 .os-tb-type-icon svg {
-  inline-size: 13px;
-  block-size: 13px;
-}
-
-@media (forced-colors: active) {
-  .os-sheet-root button.os-tb-type-btn {
-    border-color: ButtonText;
-  }
-
-  .os-sheet-root button.os-tb-type-btn.is-active,
-  .os-sheet-root button.os-tb-type-btn[aria-expanded="true"] {
-    border-color: Highlight;
-  }
+  inline-size: 14px;
+  block-size: 14px;
 }
 
 .os-tb-font-label {
@@ -366,12 +317,6 @@
 }
 
 /* Container-driven collapse for narrow panes, sidebars, and phones */
-@container os-sheet (inline-size < 680px) {
-  .os-tb-type-tag {
-    display: none;
-  }
-}
-
 @container os-sheet (inline-size < 540px) {
   .os-tb-secondary {
     display: none;
