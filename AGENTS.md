@@ -44,7 +44,7 @@ npm.cmd run check
 ```
 
 This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i18n` -> `check:size` (core code `<= 285 KB`, total `main.js <= 410 KB`, `styles.css <= 60 KB`).
-- **Versioning:** Follow SemVer `x.x.x` (`major.minor.patch`) in `package.json`, `manifest.json`, and `versions.json`.
+- **Versioning & Changelog:** Follow SemVer `x.x.x` (`major.minor.patch`) in `package.json`, `manifest.json`, and `versions.json`, and keep `CHANGELOG.md` updated (Keep a Changelog format; `.github/workflows/release.yml` extracts the matching `## [<tag>]` section into GitHub Release notes).
 - **Localization discipline:** `src/i18n/locales/en.json` is the single typed source of truth for all UI strings. Whenever adding or changing keys, run `npm.cmd run sync:i18n` and ensure all locale files pass `npm.cmd run check:i18n`. Never store localized formula names in `.sheet` files on disk — always canonicalize to English before saving.
 
 - **Regression discipline:** Any bug fix must include a regression test in `tests/`.

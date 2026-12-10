@@ -42,6 +42,12 @@ jobs:
             exit 1
           fi
 
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          node scripts/extract-changelog.mjs "$TAG" > release-notes.md
+
       - name: Publish GitHub Release with Obsidian plugin assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,6 +55,13 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" main.js manifest.json styles.css --clobber
+            if [ -s release-notes.md ]; then
+              gh release edit "$TAG" --notes-file release-notes.md
+            fi
+          elif [ -s release-notes.md ]; then
+            gh release create "$TAG" main.js manifest.json styles.css \
+              --title "$TAG" \
+              --notes-file release-notes.md
           else
             gh release create "$TAG" main.js manifest.json styles.css \
               --title "$TAG" \
