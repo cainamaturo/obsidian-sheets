@@ -48,6 +48,8 @@ export function parseCellKey(key: string): CellRefKey {
   };
 }
 
+export type ExchangeRateProvider = (from: string, to: string) => number | null;
+
 /**
  * Incremental, range-aware formula engine.
  * Range dependencies (e.g. SUM(C2:C10000)) are tracked as bounding intervals
@@ -60,6 +62,15 @@ export class FormulaEngine {
   private directDependents = new Map<string, Set<string>>();
   private sheetRangeSubs = new Map<string, RangeSub[]>();
   private usedBoundsCache = new Map<string, { maxRow: number; maxCol: number }>();
+  private rateProvider?: ExchangeRateProvider;
+
+  constructor(rateProvider?: ExchangeRateProvider) {
+    this.rateProvider = rateProvider;
+  }
+
+  setExchangeRateProvider(provider: ExchangeRateProvider | undefined): void {
+    this.rateProvider = provider;
+  }
 
   rebuild(workbook: WorkbookData): void {
     this.values.clear();
@@ -379,6 +390,7 @@ export class FormulaEngine {
           },
           getSheetUsedBounds: (targetSheetId) =>
             this.usedBoundsCache.get(targetSheetId) ?? { maxRow: -1, maxCol: -1 },
+          getExchangeRate: this.rateProvider,
         });
       }
 

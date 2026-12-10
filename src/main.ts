@@ -30,11 +30,20 @@ import {
   registerNativeSheetEmbed,
   SheetEmbedChild,
 } from "./ui/EmbedRenderer";
+import { ExchangeRateService } from "./ui/ExchangeRateService";
 import { SheetGraphSync } from "./ui/SheetGraphSync";
 import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
 
 export default class SheetsPlugin extends Plugin {
   override settings: SheetsSettings = Object.assign({}, DEFAULT_SETTINGS);
+  readonly exchangeRates = new ExchangeRateService(
+    () => this.settings.enableLiveExchangeRates,
+    () => this.settings.exchangeRateCache,
+    async (cache) => {
+      this.settings.exchangeRateCache = cache;
+      await this.saveData(this.settings);
+    },
+  );
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -108,6 +117,20 @@ export default class SheetsPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "refresh-exchange-rates",
+      name: t("cmd.refreshFx"),
+      callback: () => {
+        if (!this.settings.enableLiveExchangeRates) {
+          new Notice(t("ntc.fxDisabled"));
+          return;
+        }
+        void this.exchangeRates.refresh(true).then((ok) => {
+          new Notice(ok ? t("ntc.fxUpdated") : t("ntc.fxErr"));
+        });
+      },
+    });
+
+    this.addCommand({
       id: "export-markdown",
       name: t("cmd.expMd"),
       checkCallback: (checking: boolean) => {
@@ -160,8 +183,12 @@ export default class SheetsPlugin extends Plugin {
     });
 
     // Native embed registration for Live Preview & Reading View (![[file.sheet#Tab!A1:D10]])
-    const unregisterEmbed = registerNativeSheetEmbed(this.app, () =>
-      settingsToFormatOptions(this.settings),
+    const getExchangeRate = (from: string, to: string): number | null =>
+      this.exchangeRates.getRate(from, to);
+    const unregisterEmbed = registerNativeSheetEmbed(
+      this.app,
+      () => settingsToFormatOptions(this.settings),
+      getExchangeRate,
     );
     if (unregisterEmbed) {
       this.register(unregisterEmbed);
@@ -183,13 +210,29 @@ export default class SheetsPlugin extends Plugin {
           embed.addClass("os-sheet-embed");
           const container = embed.createDiv({ cls: "os-sheet-embed-body" });
           context.addChild(
-            new SheetEmbedChild(container, this.app, file, target, () =>
-              settingsToFormatOptions(this.settings),
+            new SheetEmbedChild(
+              container,
+              this.app,
+              file,
+              target,
+              () => settingsToFormatOptions(this.settings),
+              getExchangeRate,
             ),
           );
         });
       });
     }
+
+    // Refresh open SheetViews whenever live FX rates finish fetching
+    this.register(
+      this.exchangeRates.subscribe(() => {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_SHEET)) {
+          if (leaf.view instanceof SheetView) {
+            leaf.view.onExchangeRatesUpdated();
+          }
+        }
+      }),
+    );
 
     this.addChild(new SheetGraphSync(this.app));
     this.addSettingTab(new SheetsSettingTab(this.app, this));

@@ -5,7 +5,11 @@ import {
 } from "../format/formatter";
 import { parseCellInput, type ParseInputOptions } from "../format/parser";
 import { compareValues } from "../formula/functions";
-import { FormulaEngine, type CellRefKey } from "../formula/graph";
+import {
+  FormulaEngine,
+  type CellRefKey,
+  type ExchangeRateProvider,
+} from "../formula/graph";
 import {
   remapIndexOnMove,
   rewriteFormulaForStructuralChange,
@@ -111,10 +115,16 @@ export class WorkbookStore {
   };
   private dirty = false;
 
-  constructor(workbook: WorkbookData) {
+  constructor(workbook: WorkbookData, rateProvider?: ExchangeRateProvider) {
     this.workbook = workbook;
+    this.engine.setExchangeRateProvider(rateProvider);
     this.ensureActiveSheet();
     this.engine.rebuild(this.workbook);
+  }
+
+  recalculateFormulas(): void {
+    this.engine.rebuild(this.workbook);
+    this.emit({ type: "cells" });
   }
 
   subscribe(listener: StoreListener): () => void {

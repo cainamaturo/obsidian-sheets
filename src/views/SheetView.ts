@@ -160,7 +160,9 @@ export class SheetView extends TextFileView {
 
     this.teardownUI();
     this.teardownStore();
-    this.store = new WorkbookStore(parsed.workbook);
+    this.store = new WorkbookStore(parsed.workbook, (from, to) =>
+      this.plugin.exchangeRates.getRate(from, to),
+    );
     this.unsubscribeStore = this.store.subscribe((evt) => {
       if (evt.type === "cells" || evt.type === "structure" || evt.type === "sheet") {
         if (this.store?.isDirty()) {
@@ -276,8 +278,13 @@ export class SheetView extends TextFileView {
 
   onSettingsChanged(): void {
     this.applyDisplayClasses();
+    this.store?.recalculateFormulas();
     this.grid?.refreshAll();
     this.formulaBar?.refreshDisplay();
+  }
+
+  onExchangeRatesUpdated(): void {
+    this.store?.recalculateFormulas();
   }
 
   async copySelectionAsMarkdown(): Promise<void> {

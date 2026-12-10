@@ -12,6 +12,7 @@ import { t, type TranslationKey } from "./i18n/index";
 import { getLocaleMeta } from "./i18n/localeMeta";
 import type { CsvDelimiter } from "./io/csv";
 import type SheetsPlugin from "./main";
+import type { ExchangeRateCache } from "./ui/ExchangeRateService";
 
 export type RowDensity = "compact" | "comfortable";
 
@@ -21,6 +22,8 @@ export interface SheetsSettings {
   locale: string;
   defaultDecimals: number;
   localizedFormulas: boolean;
+  enableLiveExchangeRates: boolean;
+  exchangeRateCache?: ExchangeRateCache;
   defaultRowCount: number;
   defaultColCount: number;
   freezeFirstRow: boolean;
@@ -48,6 +51,7 @@ export const DEFAULT_SETTINGS: SheetsSettings = {
   locale: "",
   defaultDecimals: 2,
   localizedFormulas: false,
+  enableLiveExchangeRates: true,
   defaultRowCount: 10,
   defaultColCount: 5,
   freezeFirstRow: false,
@@ -225,6 +229,15 @@ export class SheetsSettingTab extends PluginSettingTab {
               type: "toggle",
               key: "localizedFormulas",
               defaultValue: DEFAULT_SETTINGS.localizedFormulas,
+            },
+          },
+          {
+            name: t("set.fx.name"),
+            desc: t("set.fx.desc"),
+            control: {
+              type: "toggle",
+              key: "enableLiveExchangeRates",
+              defaultValue: DEFAULT_SETTINGS.enableLiveExchangeRates,
             },
           },
         ],

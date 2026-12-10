@@ -11,7 +11,7 @@ import {
   resolveEffectiveFormat,
   type FormatOptions,
 } from "../format/formatter";
-import { FormulaEngine } from "../formula/graph";
+import { FormulaEngine, type ExchangeRateProvider } from "../formula/graph";
 import { t } from "../i18n/index";
 import { parseRangeAddress } from "../model/address";
 import {
@@ -85,6 +85,7 @@ async function renderSheetEmbedInto(
   file: TFile,
   target: ParsedSheetTarget,
   formatOptions: FormatOptions,
+  getExchangeRate?: ExchangeRateProvider,
 ): Promise<void> {
   const raw = await app.vault.cachedRead(file);
   const parsed = parseWorkbookJson(raw);
@@ -99,7 +100,7 @@ async function renderSheetEmbedInto(
   }
 
   const wb = parsed.workbook;
-  const engine = new FormulaEngine();
+  const engine = new FormulaEngine(getExchangeRate);
   engine.rebuild(wb);
 
   const sheet: SheetData =
@@ -220,6 +221,7 @@ export class SheetEmbedChild extends MarkdownRenderChild {
     private readonly file: TFile,
     private readonly target: ParsedSheetTarget,
     private readonly getFormatOptions: () => FormatOptions,
+    private readonly getExchangeRate?: ExchangeRateProvider,
   ) {
     super(containerEl);
   }
@@ -242,6 +244,7 @@ export class SheetEmbedChild extends MarkdownRenderChild {
       this.file,
       this.target,
       this.getFormatOptions(),
+      this.getExchangeRate,
     );
   }
 }
@@ -259,6 +262,7 @@ class SheetNativeEmbed extends Component {
     private readonly file: TFile,
     subpath: string,
     private readonly getFormatOptions: () => FormatOptions,
+    private readonly getExchangeRate?: ExchangeRateProvider,
   ) {
     super();
     this.target = parseSheetSubpath(file.path, subpath);
@@ -274,6 +278,7 @@ class SheetNativeEmbed extends Component {
       this.file,
       this.target,
       this.getFormatOptions(),
+      this.getExchangeRate,
     );
   }
 
@@ -298,6 +303,7 @@ class SheetNativeEmbed extends Component {
 export function registerNativeSheetEmbed(
   app: App,
   getFormatOptions: () => FormatOptions,
+  getExchangeRate?: ExchangeRateProvider,
 ): (() => void) | null {
   const maybeApp = app as unknown as { embedRegistry?: ObsidianEmbedRegistry };
   const registry = maybeApp.embedRegistry;
@@ -315,7 +321,13 @@ export function registerNativeSheetEmbed(
 
   try {
     registry.registerExtension("sheet", (ctx, file, subpath) => {
-      return new SheetNativeEmbed(ctx, file, subpath, getFormatOptions);
+      return new SheetNativeEmbed(
+        ctx,
+        file,
+        subpath,
+        getFormatOptions,
+        getExchangeRate,
+      );
     });
     return () => {
       registry.unregisterExtension("sheet");

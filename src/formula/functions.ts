@@ -1178,4 +1178,5 @@ export const FUNCTION_CATALOG: FunctionDoc[] = [
   { name: "TEXTJOIN", signature: "TEXTJOIN(delimiter, ignore_empty, value1, ...)", summary: "Join text with delimiter" },
   { name: "TODAY", signature: "TODAY()", summary: "Current date (YYYY-MM-DD)" },
   { name: "DAYS", signature: "DAYS(end_date, start_date)", summary: "Days between two dates" },
+  { name: "FX", signature: "FX(from, to, [amount])", summary: "Convert currency using cached exchange rates" },
 ];

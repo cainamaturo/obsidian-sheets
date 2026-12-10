@@ -126,6 +126,30 @@ describe("formula engine evaluation", () => {
     expect(engine.getValue(s, 3, 4)).toBe(4.25);
   });
 
+  it("evaluates FX currency conversion with injected rates and safe fallbacks", () => {
+    const wb = createEmptyWorkbook();
+    const s = wb.sheets[0]!;
+    setCell(s, 0, 0, { v: 100 });
+    setCell(s, 0, 1, { f: '=FX("USD", "BRL")' });
+    setCell(s, 0, 2, { f: '=FX("usd", "brl", A1)' });
+    setCell(s, 0, 3, { f: '=FX("EUR", "EUR", 42)' });
+    setCell(s, 0, 4, { f: '=FX("USD", "ZZZ")' });
+
+    const table: Record<string, number> = { USD: 1, BRL: 5.5, EUR: 0.9 };
+    const engine = new FormulaEngine((from, to) => {
+      const f = table[from];
+      const t = table[to];
+      return f && t ? t / f : null;
+    });
+    engine.rebuild(wb);
+
+    expect(engine.getValue(s, 0, 1)).toBeCloseTo(5.5, 6);
+    expect(engine.getValue(s, 0, 2)).toBeCloseTo(550, 6);
+    expect(engine.getValue(s, 0, 3)).toBe(42);
+    const missing = engine.getValue(s, 0, 4);
+    expect(isCellError(missing) && missing.code).toBe("#N/A");
+  });
+
   it("shifts and rewrites formula references cleanly", () => {
     expect(shiftFormulaReferences("=SUM($A$1:A5)+B$2", 2, 1)).toBe(
       "=SUM($A$1:B7)+C$2",

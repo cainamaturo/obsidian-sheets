@@ -20,6 +20,7 @@ export interface FormulaEvalContext {
   resolveSheetId(name?: string): string | null;
   getCellValue(sheetId: string, row: number, col: number): EvaluatedValue;
   getSheetUsedBounds(sheetId: string): { maxRow: number; maxCol: number };
+  getExchangeRate?(from: string, to: string): number | null;
 }
 
 const MAX_RANGE_CELLS = 250_000;
@@ -223,6 +224,35 @@ function evaluateCall(
       return evaluateNode(argNodes[i]!, ctx);
     }
     return makeCellError("#N/A");
+  }
+
+  if (name === "FX") {
+    if (argNodes.length < 2 || argNodes.length > 3) {
+      return makeCellError("#VALUE!", "FX expects (from, to, [amount])");
+    }
+    const rawFrom = evaluateNode(argNodes[0]!, ctx);
+    if (isCellError(rawFrom)) return rawFrom;
+    const rawTo = evaluateNode(argNodes[1]!, ctx);
+    if (isCellError(rawTo)) return rawTo;
+    const from = toText(rawFrom).trim().toUpperCase();
+    const to = toText(rawTo).trim().toUpperCase();
+    if (!/^[A-Z0-9]{2,10}$/.test(from) || !/^[A-Z0-9]{2,10}$/.test(to)) {
+      return makeCellError("#VALUE!", "Invalid currency code");
+    }
+    let amount = 1;
+    if (argNodes.length === 3) {
+      const rawAmt = evaluateNode(argNodes[2]!, ctx);
+      if (isCellError(rawAmt)) return rawAmt;
+      const num = toNumber(rawAmt);
+      if (num === null) return makeCellError("#VALUE!");
+      amount = num;
+    }
+    if (from === to) return amount;
+    const rate = ctx.getExchangeRate?.(from, to) ?? null;
+    if (rate === null || !Number.isFinite(rate) || rate <= 0) {
+      return makeCellError("#N/A", `Exchange rate unavailable for ${from}/${to}`);
+    }
+    return amount * rate;
   }
 
   const fn = BUILTIN_FUNCTIONS.get(name);
