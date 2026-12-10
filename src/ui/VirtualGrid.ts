@@ -42,6 +42,7 @@ export interface GridCallbacks {
   getShowColumnHeaders?: () => boolean;
   getShowRowHeaders?: () => boolean;
   isLocalizedFormulas?: () => boolean;
+  isReadOnly?: () => boolean;
   onEditStateChange?: (editing: {
     active: boolean;
     coord: CellCoord;
@@ -371,7 +372,12 @@ export class VirtualGrid extends Component {
     this.notifyEditState();
   }
 
+  private isReadOnly(): boolean {
+    return this.callbacks.isReadOnly?.() === true;
+  }
+
   startEdit(coord?: CellCoord, overrideText?: string): void {
+    if (this.isReadOnly()) return;
     const target = coord ?? this.store.getActiveCell();
     this.store.setSelection(target);
     this.scrollCellIntoView(target);
@@ -526,12 +532,13 @@ export class VirtualGrid extends Component {
       // Clipboard API may be unavailable in restricted contexts; internal paste still works.
     }
 
-    if (cut) {
+    if (cut && !this.isReadOnly()) {
       this.store.clearRange(range, { clearStyles: false });
     }
   }
 
   async pasteFromClipboard(): Promise<void> {
+    if (this.isReadOnly()) return;
     let text = "";
     try {
       text = await this.viewportEl.win.navigator.clipboard.readText();
@@ -604,6 +611,7 @@ export class VirtualGrid extends Component {
     });
 
     this.registerDomEvent(this.viewportEl, "dblclick", (evt) => {
+      if (this.isReadOnly()) return;
       const target = getEventElement(evt);
       if (!target) return;
 
@@ -627,6 +635,7 @@ export class VirtualGrid extends Component {
 
       const colHdr = target.closest(".os-col-header");
       if (colHdr) {
+        if (this.isReadOnly()) return;
         evt.preventDefault();
         const col = Number.parseInt(colHdr.getAttribute("data-col") ?? "-1", 10);
         if (col >= 0) {
@@ -638,6 +647,7 @@ export class VirtualGrid extends Component {
 
       const rowHdr = target.closest(".os-row-header");
       if (rowHdr) {
+        if (this.isReadOnly()) return;
         evt.preventDefault();
         const row = Number.parseInt(rowHdr.getAttribute("data-row") ?? "-1", 10);
         if (row >= 0) {
@@ -720,8 +730,11 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    const readOnly = this.isReadOnly();
+
     // Desktop-only grid outer-edge / corner drag to add or trim rows & columns
     if (
+      !readOnly &&
       !Platform.isMobile &&
       evt.pointerType !== "touch" &&
       (target === this.gridEdgeColEl ||
@@ -747,7 +760,7 @@ export class VirtualGrid extends Component {
     }
 
     // Move-cells handle drag (top border strip of active selection)
-    if (target === this.moveHandleEl) {
+    if (!readOnly && target === this.moveHandleEl) {
       evt.preventDefault();
       const sel = this.store.getSelection();
       this.dragMode = "move-cells";
@@ -759,7 +772,7 @@ export class VirtualGrid extends Component {
     }
 
     // Fill handle drag
-    if (target === this.fillHandleEl) {
+    if (!readOnly && target === this.fillHandleEl) {
       evt.preventDefault();
       this.dragMode = "fill";
       this.dragFillSource = this.store.getSelection();
@@ -769,7 +782,7 @@ export class VirtualGrid extends Component {
 
     // Column resize drag
     const resizeEl = target.closest(".os-col-resize");
-    if (resizeEl) {
+    if (!readOnly && resizeEl) {
       evt.preventDefault();
       const col = Number.parseInt(resizeEl.getAttribute("data-col") ?? "-1", 10);
       if (col >= 0) {
@@ -798,7 +811,7 @@ export class VirtualGrid extends Component {
           col >= sel.start.col &&
           col <= sel.end.col;
 
-        if (!evt.shiftKey && fullColsSelected) {
+        if (!readOnly && !evt.shiftKey && fullColsSelected) {
           this.dragMode = "move-cols";
           const start = sel.start.col;
           const count = sel.end.col - sel.start.col + 1;
@@ -852,7 +865,7 @@ export class VirtualGrid extends Component {
           row >= sel.start.row &&
           row <= sel.end.row;
 
-        if (!evt.shiftKey && fullRowsSelected) {
+        if (!readOnly && !evt.shiftKey && fullRowsSelected) {
           this.dragMode = "move-rows";
           const start = sel.start.row;
           const count = sel.end.row - sel.start.row + 1;
@@ -930,6 +943,7 @@ export class VirtualGrid extends Component {
 
     // Touch browse-first: single tap selects without keyboard; double tap edits; long-press opens menu
     if (evt.pointerType === "touch" || Platform.isMobile) {
+      if (readOnly) return;
       const now = Date.now();
       const key = `${coord.row},${coord.col}`;
       if (key === this.lastTapKey && now - this.lastTapTime < 350) {
@@ -1435,14 +1449,17 @@ export class VirtualGrid extends Component {
 
   private handleGridKeyDown(evt: KeyboardEvent): void {
     const mod = evt.ctrlKey || evt.metaKey;
+    const readOnly = this.isReadOnly();
 
     if (mod && evt.key.toLowerCase() === "z") {
+      if (readOnly) return;
       evt.preventDefault();
       if (evt.shiftKey) this.store.redo();
       else this.store.undo();
       return;
     }
     if (mod && evt.key.toLowerCase() === "y") {
+      if (readOnly) return;
       evt.preventDefault();
       this.store.redo();
       return;
@@ -1453,11 +1470,13 @@ export class VirtualGrid extends Component {
       return;
     }
     if (mod && evt.key.toLowerCase() === "x") {
+      if (readOnly) return;
       evt.preventDefault();
       void this.copySelectionToClipboard(true);
       return;
     }
     if (mod && evt.key.toLowerCase() === "v") {
+      if (readOnly) return;
       evt.preventDefault();
       void this.pasteFromClipboard();
       return;
@@ -1473,11 +1492,13 @@ export class VirtualGrid extends Component {
       return;
     }
     if (mod && evt.key.toLowerCase() === "b") {
+      if (readOnly) return;
       evt.preventDefault();
       this.toggleStyleFlag("bold");
       return;
     }
     if (mod && evt.key.toLowerCase() === "i") {
+      if (readOnly) return;
       evt.preventDefault();
       this.toggleStyleFlag("italic");
       return;
@@ -1511,10 +1532,12 @@ export class VirtualGrid extends Component {
         this.moveActiveCell(0, evt.shiftKey ? -1 : 1, false);
         return;
       case "Enter":
+        if (readOnly) return;
         evt.preventDefault();
         this.startEdit();
         return;
       case "F2":
+        if (readOnly) return;
         evt.preventDefault();
         this.startEdit();
         return;
@@ -1557,12 +1580,13 @@ export class VirtualGrid extends Component {
         return;
       case "Delete":
       case "Backspace":
+        if (readOnly) return;
         evt.preventDefault();
         this.store.clearRange();
         return;
       default:
         // Printable character starts type-to-edit immediately
-        if (!mod && !evt.altKey && evt.key.length === 1) {
+        if (!readOnly && !mod && !evt.altKey && evt.key.length === 1) {
           evt.preventDefault();
           this.startEdit(this.store.getActiveCell(), evt.key);
         }

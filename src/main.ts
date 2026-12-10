@@ -95,6 +95,19 @@ export default class SheetsPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "toggle-read-mode",
+      name: t("cmd.toggleRead"),
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(SheetView);
+        if (!view || !view.getStore()) return false;
+        if (!checking) {
+          view.toggleReadOnly();
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: "export-markdown",
       name: t("cmd.expMd"),
       checkCallback: (checking: boolean) => {

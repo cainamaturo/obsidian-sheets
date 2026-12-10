@@ -5,6 +5,7 @@ import {
   WorkspaceLeaf,
   normalizePath,
   setIcon,
+  type ViewStateResult,
 } from "obsidian";
 import { t, type TranslationKey } from "../i18n/index";
 import { csvToSheet, sheetToCsv } from "../io/csv";
@@ -63,6 +64,8 @@ export class SheetView extends TextFileView {
   private lastSerialized = "";
   private saveTimer: number | null = null;
   private rootEl: HTMLElement | null = null;
+  private readOnly = false;
+  private modeActionBtn: HTMLElement | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -85,6 +88,41 @@ export class SheetView extends TextFileView {
 
   getStore(): WorkbookStore | null {
     return this.store;
+  }
+
+  isReadOnly(): boolean {
+    return this.readOnly;
+  }
+
+  toggleReadOnly(): void {
+    this.setReadOnly(!this.readOnly);
+  }
+
+  setReadOnly(next: boolean): void {
+    if (this.readOnly === next) return;
+    this.readOnly = next;
+    if (next) {
+      this.grid?.commitEdit();
+      this.popovers?.close();
+    }
+    this.syncReadOnlyUI();
+    this.app.workspace.requestSaveLayout();
+  }
+
+  override getState(): Record<string, unknown> {
+    return {
+      ...super.getState(),
+      mode: this.readOnly ? "preview" : "source",
+    };
+  }
+
+  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
+    await super.setState(state, result);
+    if (state && typeof state === "object" && "mode" in state) {
+      const mode = (state as { mode?: unknown }).mode;
+      this.readOnly = mode === "preview";
+      this.syncReadOnlyUI();
+    }
   }
 
   override getViewData(): string {
@@ -158,6 +196,10 @@ export class SheetView extends TextFileView {
     });
     exportBtn.setAttribute("aria-haspopup", "menu");
     exportBtn.setAttribute("aria-expanded", "false");
+    this.modeActionBtn = this.addAction("book-open", t("view.readMode"), () => {
+      this.toggleReadOnly();
+    });
+    this.syncReadOnlyUI();
 
     await Promise.resolve();
   }
@@ -169,36 +211,38 @@ export class SheetView extends TextFileView {
 
     menu.addSeparator();
 
-    menu.addItem((item) =>
-      item
-        .setTitle(sheet.frozenRows ? t("menu.unfreeze") : t("menu.freezeFirst"))
-        .setIcon(sheet.frozenRows ? "pin-off" : "pin")
-        .onClick(() => {
-          this.store?.setFrozen(sheet.frozenRows ? 0 : 1, undefined);
-        }),
-    );
+    if (!this.readOnly) {
+      menu.addItem((item) =>
+        item
+          .setTitle(sheet.frozenRows ? t("menu.unfreeze") : t("menu.freezeFirst"))
+          .setIcon(sheet.frozenRows ? "pin-off" : "pin")
+          .onClick(() => {
+            this.store?.setFrozen(sheet.frozenRows ? 0 : 1, undefined);
+          }),
+      );
 
-    menu.addItem((item) =>
-      item
-        .setTitle(t("menu.add25Rows"))
-        .setIcon("rows-3")
-        .onClick(() => {
-          const cur = this.store?.getActiveSheet();
-          if (cur) this.store?.insertRows(cur.rowCount, 25);
-        }),
-    );
+      menu.addItem((item) =>
+        item
+          .setTitle(t("menu.add25Rows"))
+          .setIcon("rows-3")
+          .onClick(() => {
+            const cur = this.store?.getActiveSheet();
+            if (cur) this.store?.insertRows(cur.rowCount, 25);
+          }),
+      );
 
-    menu.addItem((item) =>
-      item
-        .setTitle(t("menu.addColRight"))
-        .setIcon("columns-3")
-        .onClick(() => {
-          const cur = this.store?.getActiveSheet();
-          if (cur) this.store?.insertCols(cur.colCount, 1);
-        }),
-    );
+      menu.addItem((item) =>
+        item
+          .setTitle(t("menu.addColRight"))
+          .setIcon("columns-3")
+          .onClick(() => {
+            const cur = this.store?.getActiveSheet();
+            if (cur) this.store?.insertCols(cur.colCount, 1);
+          }),
+      );
 
-    menu.addSeparator();
+      menu.addSeparator();
+    }
 
     menu.addItem((item) =>
       item
@@ -209,14 +253,16 @@ export class SheetView extends TextFileView {
         }),
     );
 
-    menu.addItem((item) =>
-      item
-        .setTitle(t("menu.importCsv"))
-        .setIcon("upload")
-        .onClick(() => {
-          this.importCsvIntoNewTab();
-        }),
-    );
+    if (!this.readOnly) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t("menu.importCsv"))
+          .setIcon("upload")
+          .onClick(() => {
+            this.importCsvIntoNewTab();
+          }),
+      );
+    }
   }
 
   override async onClose(): Promise<void> {
@@ -475,6 +521,18 @@ export class SheetView extends TextFileView {
     this.rootEl.toggleClass("os-hide-mobile-bar", !s.showMobileBar);
     this.rootEl.toggleClass("os-striped", s.stripedRows);
     this.rootEl.toggleClass("os-compact", s.rowDensity === "compact");
+    this.rootEl.toggleClass("os-read-only", this.readOnly);
+  }
+
+  private syncReadOnlyUI(): void {
+    this.rootEl?.toggleClass("os-read-only", this.readOnly);
+    if (this.modeActionBtn) {
+      setIcon(this.modeActionBtn, this.readOnly ? "pencil" : "book-open");
+      this.modeActionBtn.setAttribute(
+        "aria-label",
+        this.readOnly ? t("view.editMode") : t("view.readMode"),
+      );
+    }
   }
 
   private mountUI(): void {
@@ -497,12 +555,34 @@ export class SheetView extends TextFileView {
       getShowColumnHeaders: () => this.plugin.settings.showColumnHeaders,
       getShowRowHeaders: () => this.plugin.settings.showRowHeaders,
       isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
+      isReadOnly: () => this.readOnly,
       onEditStateChange: (editing) => {
         this.formulaBar?.onGridEditStateChange(editing);
         this.mobileBar?.onEditStateChange(editing.active);
       },
       onOpenCellMenu: (evt, coord) => {
         if (!this.store || !this.grid) return;
+        if (this.readOnly) {
+          const menu = new Menu();
+          menu.addItem((item) =>
+            item
+              .setTitle(t("menu.copy"))
+              .setIcon("copy")
+              .onClick(() => {
+                void this.grid?.copySelectionToClipboard(false);
+              }),
+          );
+          menu.addItem((item) =>
+            item
+              .setTitle(t("menu.copyMd"))
+              .setIcon("table")
+              .onClick(() => {
+                void this.copySelectionAsMarkdown();
+              }),
+          );
+          menu.showAtMouseEvent(evt);
+          return;
+        }
         openCellContextMenu(evt, this.store, this.grid, coord, () => {
           void this.copySelectionAsMarkdown();
         });
@@ -574,6 +654,7 @@ export class SheetView extends TextFileView {
         colCount: this.plugin.settings.defaultColCount,
         frozenRows: this.plugin.settings.freezeFirstRow ? 1 : 0,
       }),
+      () => this.readOnly,
     );
 
     this.mobileBar = new MobileBar(mobileHost, this.store, this.grid, {

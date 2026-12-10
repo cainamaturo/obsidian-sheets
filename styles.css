@@ -63,8 +63,33 @@
 .os-hide-summary .os-status-summary,
 .os-hide-add-btns .os-add-col-btn,
 .os-hide-add-btns .os-add-row-btn,
-.os-hide-mobile-bar .os-mobile-host {
+.os-hide-mobile-bar .os-mobile-host,
+.os-read-only .os-toolbar-host,
+.os-read-only .os-formula-host,
+.os-read-only .os-mobile-host,
+.os-read-only .os-add-col-btn,
+.os-read-only .os-add-row-btn,
+.os-read-only .os-tab-add-btn,
+.os-read-only .os-fill-handle,
+.os-read-only .os-move-handle,
+.os-read-only .os-col-resize,
+.os-read-only .os-grid-edge-col,
+.os-read-only .os-grid-edge-row,
+.os-read-only .os-grid-edge-corner {
   display: none;
+}
+
+.os-read-only .os-cell {
+  cursor: default;
+}
+
+.os-read-only .os-header-draggable {
+  cursor: pointer;
+}
+
+.is-phone.is-floating-nav .os-sheet-root.os-read-only .os-tabs-host,
+.is-phone.auto-full-screen .os-sheet-root.os-read-only .os-tabs-host {
+  border-block-end: 1px solid var(--os-border);
 }
 
 @media (pointer: coarse) {

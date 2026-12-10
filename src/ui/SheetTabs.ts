@@ -20,6 +20,7 @@ export class SheetTabs extends Component {
       colCount: number;
       frozenRows: number;
     },
+    private readonly isReadOnly?: () => boolean,
   ) {
     super();
     this.barEl = containerEl.createDiv({ cls: "os-bottom-bar" });
@@ -104,11 +105,13 @@ export class SheetTabs extends Component {
         this.store.setActiveSheet(sheet.id);
       });
       tab.addEventListener("dblclick", () => {
+        if (this.isReadOnly?.()) return;
         new SheetRenameModal(this.app, sheet.name, (nextName) => {
           this.store.renameSheet(sheet.id, nextName);
         }).open();
       });
       tab.addEventListener("contextmenu", (evt) => {
+        if (this.isReadOnly?.()) return;
         evt.preventDefault();
         openSheetTabMenu(evt, this.app, this.store, sheet.id);
       });
