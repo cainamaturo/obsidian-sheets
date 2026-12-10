@@ -164,13 +164,26 @@ export default class SheetsPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "print-sheet",
+      name: t("menu.print"),
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(SheetView);
+        if (!view || !view.getStore()) return false;
+        if (!checking) {
+          void view.printActiveSheet();
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: "export-markdown",
       name: t("cmd.expMd"),
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(SheetView);
         if (!view || !view.getStore()) return false;
         if (!checking) {
-          void view.exportToMarkdownFile();
+          view.exportToMarkdownFile();
         }
         return true;
       },
@@ -183,7 +196,7 @@ export default class SheetsPlugin extends Plugin {
         const view = this.app.workspace.getActiveViewOfType(SheetView);
         if (!view || !view.getStore()) return false;
         if (!checking) {
-          void view.exportToCsvFile();
+          view.exportToCsvFile();
         }
         return true;
       },

@@ -1,6 +1,10 @@
 import { setIcon } from "obsidian";
-import type { CustomCurrencyDef } from "../format/formatter";
+import {
+  resolveEffectiveFormat,
+  type CustomCurrencyDef,
+} from "../format/formatter";
 import { t, type TranslationKey } from "../i18n/index";
+import { getColumnMeta } from "../model/document";
 import {
   BORDER_STYLES,
   HEX_COLOR_RE,
@@ -544,7 +548,10 @@ export function buildFormatMenuContent(
   close: () => void,
 ): void {
   const active = store.getActiveCell();
-  const curFmt = store.getCellData(active.row, active.col)?.s?.format;
+  const curFmt = resolveEffectiveFormat(
+    store.getCellData(active.row, active.col)?.s,
+    getColumnMeta(store.getActiveSheet(), active.col),
+  );
   const curType = curFmt?.type ?? "auto";
   const curCurrency = curFmt?.currency?.toUpperCase();
 

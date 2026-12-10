@@ -1,6 +1,10 @@
 import { Component, setIcon } from "obsidian";
-import type { CustomCurrencyDef } from "../format/formatter";
+import {
+  resolveEffectiveFormat,
+  type CustomCurrencyDef,
+} from "../format/formatter";
 import { t, type TranslationKey } from "../i18n/index";
+import { getColumnMeta } from "../model/document";
 import type {
   BorderStyleKind,
   CellAlign,
@@ -45,6 +49,15 @@ const OVERFLOW_META: Record<
   clip: { icon: "scissors", labelKey: "tb.wrap.clip" },
 };
 
+const FORMAT_ICONS: Record<string, string> = {
+  auto: "sparkles",
+  number: "hash",
+  currency: "coins",
+  percent: "percent",
+  date: "calendar",
+  text: "type",
+};
+
 export class SheetToolbar extends Component {
   private barEl: HTMLElement;
   private undoBtn!: HTMLButtonElement;
@@ -68,7 +81,9 @@ export class SheetToolbar extends Component {
   private vAlignBtn!: HTMLButtonElement;
   private vAlignIconEl!: HTMLElement;
   private formatBtn!: HTMLButtonElement;
+  private formatIconEl!: HTMLElement;
   private formatLabelEl!: HTMLElement;
+  private lastFormatIcon = "";
   private overflowBtn!: HTMLButtonElement;
   private overflowIconEl!: HTMLElement;
   private zoomOutBtn!: HTMLButtonElement;
@@ -531,14 +546,23 @@ export class SheetToolbar extends Component {
 
     const formatGroup = this.makeGroup(t("tb.grp.fmt"));
     this.formatBtn = formatGroup.createEl("button", {
-      cls: "clickable-icon os-tb-btn os-tb-format-btn",
+      cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-type-btn",
       attr: {
         type: "button",
-        "aria-label": t("tb.numFmt"),
+        "aria-label": t("tb.cellType"),
         "aria-haspopup": "menu",
         "aria-expanded": "false",
         "data-tooltip-position": "bottom",
       },
+    });
+    this.formatBtn.createSpan({
+      cls: "os-tb-type-tag",
+      text: t("tb.typeShort"),
+      attr: { "aria-hidden": "true" },
+    });
+    this.formatIconEl = this.formatBtn.createSpan({
+      cls: "os-tb-icon os-tb-type-icon",
+      attr: { "aria-hidden": "true" },
     });
     this.formatLabelEl = this.formatBtn.createSpan({
       cls: "os-tb-format-label",
@@ -566,7 +590,7 @@ export class SheetToolbar extends Component {
             },
           );
         },
-        { role: "menu", label: t("tb.numFmt") },
+        { role: "menu", label: t("tb.cellType") },
       );
     });
 
@@ -815,16 +839,27 @@ export class SheetToolbar extends Component {
     this.overflowBtn.setAttribute("aria-label", t(meta.labelKey));
     this.overflowBtn.toggleClass("is-active", mode !== "overflow");
 
-    const fmtType = s?.format?.type ?? "auto";
+    const effectiveFmt = resolveEffectiveFormat(
+      s,
+      getColumnMeta(this.store.getActiveSheet(), active.col),
+    );
+    const fmtType = effectiveFmt?.type ?? "auto";
+    const fmtIcon = FORMAT_ICONS[fmtType] ?? "sparkles";
+    if (fmtIcon !== this.lastFormatIcon) {
+      this.formatIconEl.empty();
+      setIcon(this.formatIconEl, fmtIcon);
+      this.lastFormatIcon = fmtIcon;
+    }
     const labels: Record<string, string> = {
       auto: t("tb.auto"),
       number: "123",
-      currency: s?.format?.currency ?? this.callbacks.getDefaultCurrency(),
+      currency: effectiveFmt?.currency ?? this.callbacks.getDefaultCurrency(),
       percent: "%",
       date: t("fmt.dateShort"),
       text: t("fmt.textShort"),
     };
     this.formatLabelEl.setText(labels[fmtType] ?? t("tb.auto"));
+    this.formatBtn.toggleClass("is-active", fmtType !== "auto");
   }
 
   private installRovingTabindexFallback(): void {

@@ -1,6 +1,7 @@
 import {
   Menu,
   Notice,
+  Platform,
   TextFileView,
   WorkspaceLeaf,
   normalizePath,
@@ -21,7 +22,7 @@ import {
 } from "../io/exporters";
 import { sheetToMarkdown } from "../io/markdown";
 import type SheetsPlugin from "../main";
-import { serializeWorkbook } from "../model/document";
+import { getSheetUsedBounds, serializeWorkbook } from "../model/document";
 import {
   convertLegacyFortuneSheet,
   parseWorkbookJson,
@@ -34,6 +35,13 @@ import {
   settingsToFormatOptions,
 } from "../settings";
 import { type MergeMode, WorkbookStore } from "../state/store";
+import {
+  EXPORT_MIME,
+  ExportSheetModal,
+  saveBlobToDevice,
+  type ExportFormat,
+  type ExportSaveResult,
+} from "../ui/ExportSheetModal";
 import { FindBar } from "../ui/FindBar";
 import { FormulaBar } from "../ui/FormulaBar";
 import { ImportSpreadsheetModal } from "../ui/ImportSpreadsheetModal";
@@ -52,6 +60,18 @@ import { VirtualGrid } from "../ui/VirtualGrid";
 export const VIEW_TYPE_SHEET = "sheets-view";
 
 const AUTOSAVE_DELAY_MS = 1000;
+
+const EXPORT_LABEL_KEYS: Record<ExportFormat, TranslationKey> = {
+  csv: "exp.csv",
+  tsv: "exp.tsv",
+  md: "exp.md",
+  json: "exp.json",
+  txt: "exp.txt",
+  html: "exp.html",
+  xlsx: "exp.xlsx",
+  ods: "exp.ods",
+  pdf: "exp.pdf",
+};
 
 export class SheetView extends TextFileView {
   private store: WorkbookStore | null = null;
@@ -297,6 +317,15 @@ export class SheetView extends TextFileView {
         }),
     );
 
+    menu.addItem((item) =>
+      item
+        .setTitle(t("menu.print"))
+        .setIcon("printer")
+        .onClick(() => {
+          void this.printActiveSheet();
+        }),
+    );
+
     if (!this.readOnly) {
       menu.addItem((item) =>
         item
@@ -352,59 +381,85 @@ export class SheetView extends TextFileView {
     }
   }
 
-  async exportToMarkdownFile(): Promise<void> {
-    if (!this.store || !this.file) return;
+  async printActiveSheet(): Promise<void> {
+    if (!this.store || !this.rootEl) return;
+    const wb = this.store.getWorkbook();
     const sheet = this.store.getActiveSheet();
-    const md = sheetToMarkdown(
-      sheet,
-      (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
-      settingsToFormatOptions(this.plugin.settings),
-      { includeFormulaNotes: true },
-    );
-    if (!md.trim()) {
+    const { maxRow } = getSheetUsedBounds(sheet);
+    if (maxRow < 0) {
       new Notice(t("ntc.emptySheet"));
       return;
     }
 
-    const parentPath = this.file.parent?.path ?? "";
-    const base = `${this.file.basename}${this.store.getWorkbook().sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
-    const targetPath = await this.createUniqueVaultFile(parentPath, base, "md", md);
-    new Notice(t("ntc.expMd", { path: targetPath }));
-  }
+    const fmtOpts = settingsToFormatOptions(this.plugin.settings);
+    const getVal = (s: typeof sheet, r: number, c: number) =>
+      this.store!.getEvaluatedValue(r, c, s);
+    const baseTitle = `${this.file?.basename ?? sheet.name}${wb.sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
 
-  async exportToCsvFile(): Promise<void> {
-    if (!this.store || !this.file) return;
-    const sheet = this.store.getActiveSheet();
-    const delimiter = resolveEffectiveCsvDelimiter(this.plugin.settings);
-    const csv = sheetToCsv(
-      sheet,
-      (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
-      settingsToFormatOptions(this.plugin.settings),
-      { delimiter },
+    if (Platform.isMobile) {
+      const pdfBytes = sheetToPdf(sheet, getVal, fmtOpts, baseTitle);
+      const copy = new Uint8Array(pdfBytes.byteLength);
+      copy.set(pdfBytes);
+      const safeBase = baseTitle.replace(/[\\/:*?"<>|]/g, "-").trim() || "Sheet";
+      const fileName = `${safeBase}.pdf`;
+      const result = await saveBlobToDevice(
+        this.rootEl.win,
+        this.rootEl.doc,
+        fileName,
+        new Blob([copy], { type: EXPORT_MIME.pdf }),
+        "pdf",
+        t("exp.pdf"),
+      );
+      if (result === "saved") {
+        new Notice(t("ntc.expTo", { path: fileName }));
+      }
+      return;
+    }
+
+    const html = sheetToHtml(sheet, getVal, fmtOpts, baseTitle);
+    const doc = this.rootEl.doc;
+    const url = URL.createObjectURL(new Blob([html], { type: EXPORT_MIME.html }));
+    const frame = doc.body.createEl("iframe", {
+      cls: "os-print-frame",
+      attr: { "aria-hidden": "true" },
+    });
+
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      frame.remove();
+      URL.revokeObjectURL(url);
+    };
+
+    frame.addEventListener(
+      "load",
+      () => {
+        const fWin = frame.contentWindow;
+        if (!fWin) {
+          cleanup();
+          return;
+        }
+        fWin.addEventListener("afterprint", cleanup, { once: true });
+        window.setTimeout(cleanup, 60_000);
+        fWin.focus();
+        fWin.print();
+      },
+      { once: true },
     );
-    if (!csv.trim()) {
-      new Notice(t("ntc.emptySheet"));
-      return;
-    }
-
-    const parentPath = this.file.parent?.path ?? "";
-    const base = `${this.file.basename}${this.store.getWorkbook().sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
-    const targetPath = await this.createUniqueVaultFile(parentPath, base, "csv", csv);
-    new Notice(t("ntc.expCsv", { path: targetPath }));
+    frame.src = url;
   }
 
-  async exportToFormat(
-    format: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "pdf",
-  ): Promise<void> {
+  exportToMarkdownFile(): void {
+    this.exportToFormat("md");
+  }
+
+  exportToCsvFile(): void {
+    this.exportToFormat("csv");
+  }
+
+  exportToFormat(format: ExportFormat): void {
     if (!this.store || !this.file) return;
-    if (format === "md") {
-      await this.exportToMarkdownFile();
-      return;
-    }
-    if (format === "csv") {
-      await this.exportToCsvFile();
-      return;
-    }
 
     const wb = this.store.getWorkbook();
     const sheet = this.store.getActiveSheet();
@@ -413,30 +468,112 @@ export class SheetView extends TextFileView {
       this.store!.getEvaluatedValue(r, c, s);
     const parentPath = this.file.parent?.path ?? "";
     const isMultiSheetFormat = format === "xlsx" || format === "ods";
-    const base = isMultiSheetFormat
+    const defaultName = isMultiSheetFormat
       ? this.file.basename
       : `${this.file.basename}${wb.sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
 
-    let targetPath: string;
-    if (format === "xlsx") {
-      const bin = workbookToXlsx(wb, getVal);
-      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "xlsx", bin);
+    let payload: string | Uint8Array;
+    if (format === "md") {
+      payload = sheetToMarkdown(
+        sheet,
+        (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
+        fmtOpts,
+        { includeFormulaNotes: true },
+      );
+      if (!payload.trim()) {
+        new Notice(t("ntc.emptySheet"));
+        return;
+      }
+    } else if (format === "csv") {
+      const delimiter = resolveEffectiveCsvDelimiter(this.plugin.settings);
+      payload = sheetToCsv(
+        sheet,
+        (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
+        fmtOpts,
+        { delimiter },
+      );
+      if (!payload.trim()) {
+        new Notice(t("ntc.emptySheet"));
+        return;
+      }
+    } else if (format === "xlsx") {
+      payload = workbookToXlsx(wb, getVal);
     } else if (format === "ods") {
-      const bin = workbookToOds(wb, getVal, fmtOpts);
-      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "ods", bin);
+      payload = workbookToOds(wb, getVal, fmtOpts);
     } else if (format === "pdf") {
-      const bin = sheetToPdf(sheet, getVal, fmtOpts, base);
-      targetPath = await this.createUniqueVaultBinaryFile(parentPath, base, "pdf", bin);
+      payload = sheetToPdf(sheet, getVal, fmtOpts, defaultName);
+    } else if (format === "tsv") {
+      payload = sheetToTsv(sheet, getVal, fmtOpts);
+    } else if (format === "json") {
+      payload = sheetToJson(sheet, getVal, fmtOpts);
+    } else if (format === "txt") {
+      payload = sheetToPlainText(sheet, getVal, fmtOpts);
     } else {
-      let text = "";
-      if (format === "tsv") text = sheetToTsv(sheet, getVal, fmtOpts);
-      else if (format === "json") text = sheetToJson(sheet, getVal, fmtOpts);
-      else if (format === "txt") text = sheetToPlainText(sheet, getVal, fmtOpts);
-      else text = sheetToHtml(sheet, getVal, fmtOpts, base);
-      targetPath = await this.createUniqueVaultFile(parentPath, base, format, text);
+      payload = sheetToHtml(sheet, getVal, fmtOpts, defaultName);
     }
 
-    new Notice(t("ntc.expTo", { path: targetPath }));
+    new ExportSheetModal(this.app, {
+      format,
+      formatLabel: t(EXPORT_LABEL_KEYS[format]),
+      defaultName,
+      defaultFolder: parentPath,
+      onConfirm: (res) => {
+        void this.saveExportPayload(format, payload, res);
+      },
+    }).open();
+  }
+
+  private async saveExportPayload(
+    format: ExportFormat,
+    payload: string | Uint8Array,
+    res: ExportSaveResult,
+  ): Promise<void> {
+    if (!this.rootEl) return;
+    const safeBase = res.fileName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
+
+    if (res.destination === "device") {
+      const fileName = `${safeBase}.${format}`;
+      let blob: Blob;
+      if (typeof payload === "string") {
+        blob = new Blob([payload], { type: EXPORT_MIME[format] });
+      } else {
+        const copy = new Uint8Array(payload.byteLength);
+        copy.set(payload);
+        blob = new Blob([copy], { type: EXPORT_MIME[format] });
+      }
+      const outcome = await saveBlobToDevice(
+        this.rootEl.win,
+        this.rootEl.doc,
+        fileName,
+        blob,
+        format,
+        t(EXPORT_LABEL_KEYS[format]),
+      );
+      if (outcome === "saved") {
+        new Notice(t("ntc.expTo", { path: fileName }));
+      }
+      return;
+    }
+
+    const folder = res.folder ? normalizePath(res.folder) : "";
+    if (folder && folder !== "/" && !this.app.vault.getAbstractFileByPath(folder)) {
+      await this.app.vault.createFolder(folder);
+    }
+
+    const targetPath = await this.createUniqueVaultEntry(
+      folder,
+      safeBase,
+      format,
+      payload,
+    );
+
+    if (format === "md") {
+      new Notice(t("ntc.expMd", { path: targetPath }));
+    } else if (format === "csv") {
+      new Notice(t("ntc.expCsv", { path: targetPath }));
+    } else {
+      new Notice(t("ntc.expTo", { path: targetPath }));
+    }
   }
 
   private toggleExportPopover(anchorEl: HTMLElement): void {
@@ -445,30 +582,27 @@ export class SheetView extends TextFileView {
       "export-menu",
       anchorEl,
       (panel, close) => {
-        const entries: Array<{
-          labelKey: TranslationKey;
-          ext: "csv" | "tsv" | "md" | "json" | "txt" | "html" | "xlsx" | "ods" | "pdf";
-        }> = [
-          { labelKey: "exp.csv", ext: "csv" },
-          { labelKey: "exp.tsv", ext: "tsv" },
-          { labelKey: "exp.md", ext: "md" },
-          { labelKey: "exp.json", ext: "json" },
-          { labelKey: "exp.txt", ext: "txt" },
-          { labelKey: "exp.html", ext: "html" },
-          { labelKey: "exp.xlsx", ext: "xlsx" },
-          { labelKey: "exp.ods", ext: "ods" },
-          { labelKey: "exp.pdf", ext: "pdf" },
+        const entries: ExportFormat[] = [
+          "csv",
+          "tsv",
+          "md",
+          "json",
+          "txt",
+          "html",
+          "xlsx",
+          "ods",
+          "pdf",
         ];
 
-        for (const item of entries) {
+        for (const ext of entries) {
           const btn = panel.createEl("button", {
             cls: "os-pop-item",
-            text: t(item.labelKey),
+            text: t(EXPORT_LABEL_KEYS[ext]),
             attr: { type: "button", role: "menuitem" },
           });
           btn.addEventListener("click", () => {
             close();
-            void this.exportToFormat(item.ext);
+            this.exportToFormat(ext);
           });
         }
 
@@ -523,11 +657,11 @@ export class SheetView extends TextFileView {
     }).open();
   }
 
-  private async createUniqueVaultBinaryFile(
+  private async createUniqueVaultEntry(
     folder: string,
     baseName: string,
     ext: string,
-    bytes: Uint8Array,
+    content: string | Uint8Array,
   ): Promise<string> {
     const safeBase = baseName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
     const prefix = folder && folder !== "/" ? `${folder}/` : "";
@@ -537,27 +671,13 @@ export class SheetView extends TextFileView {
       candidate = normalizePath(`${prefix}${safeBase} ${counter}.${ext}`);
       counter++;
     }
-    const copy = new Uint8Array(bytes.byteLength);
-    copy.set(bytes);
-    await this.app.vault.createBinary(candidate, copy.buffer);
-    return candidate;
-  }
-
-  private async createUniqueVaultFile(
-    folder: string,
-    baseName: string,
-    ext: string,
-    content: string,
-  ): Promise<string> {
-    const safeBase = baseName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
-    const prefix = folder && folder !== "/" ? `${folder}/` : "";
-    let candidate = normalizePath(`${prefix}${safeBase}.${ext}`);
-    let counter = 2;
-    while (this.app.vault.getAbstractFileByPath(candidate)) {
-      candidate = normalizePath(`${prefix}${safeBase} ${counter}.${ext}`);
-      counter++;
+    if (typeof content === "string") {
+      await this.app.vault.create(candidate, content);
+    } else {
+      const copy = new Uint8Array(content.byteLength);
+      copy.set(content);
+      await this.app.vault.createBinary(candidate, copy.buffer);
     }
-    await this.app.vault.create(candidate, content);
     return candidate;
   }
 
@@ -829,7 +949,7 @@ export class SheetView extends TextFileView {
     if (!this.file) return;
     const converted = convertLegacyFortuneSheet(raw);
     const parentPath = this.file.parent?.path ?? "";
-    const targetPath = await this.createUniqueVaultFile(
+    const targetPath = await this.createUniqueVaultEntry(
       parentPath,
       `${this.file.basename} (converted)`,
       "sheet",

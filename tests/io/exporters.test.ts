@@ -35,6 +35,9 @@ describe("multi-format exporters", () => {
 
     const html = sheetToHtml(sheet, getVal, { locale: "en-US" }, "Expenses");
     expect(html).toContain("<table>");
+    expect(html).toContain("<thead>");
+    expect(html).toContain("@media print");
+    expect(html).toContain("@page{size:portrait");
     expect(html).toContain("Monthly rent");
   });
 

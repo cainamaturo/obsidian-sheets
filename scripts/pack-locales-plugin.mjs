@@ -67,7 +67,7 @@ export function createPackLocalesPlugin() {
 import { inflateSync } from "fflate";
 export const SUPPORTED_LOCALES = ${JSON.stringify(supported)};
 const KEYS = ${JSON.stringify(keys)};
-const KEY_INDEX = ${JSON.stringify(keyIndex)};
+const KEY_INDEX = Object.fromEntries(KEYS.map((k, i) => [k, i]));
 const EN_ARR = ${JSON.stringify(enValues)};
 const TABLES_B64 = ${JSON.stringify(compressedTablesB64)};
 let decodedTables = null;

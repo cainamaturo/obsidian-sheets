@@ -185,8 +185,10 @@ export function sheetToHtml(
   const merges = parseSheetMerges(sheet);
   const anchorMap = new Map<string, CellRange>();
   const coveredSet = new Set<string>();
+  let headerHasRowspan = false;
   for (const m of merges) {
     anchorMap.set(`${m.start.row},${m.start.col}`, m);
+    if (m.start.row === 0 && m.end.row > 0) headerHasRowspan = true;
     for (let mr = m.start.row; mr <= m.end.row; mr++) {
       for (let mc = m.start.col; mc <= m.end.col; mc++) {
         if (mr === m.start.row && mc === m.start.col) continue;
@@ -194,23 +196,30 @@ export function sheetToHtml(
       }
     }
   }
-  const bodyRows = rows
-    .map((row, r) => {
-      const tag = r === 0 && rows.length > 1 ? "th" : "td";
-      const cells: string[] = [];
-      row.forEach((val, c) => {
-        const key = `${r},${c}`;
-        if (coveredSet.has(key)) return;
-        const m = anchorMap.get(key);
-        const cs = m && m.end.col > c ? ` colspan="${m.end.col - c + 1}"` : "";
-        const rs = m && m.end.row > r ? ` rowspan="${m.end.row - r + 1}"` : "";
-        cells.push(
-          `<${tag}${cs}${rs} style="text-align:${aligns[c] ?? "left"}">${xmlEscape(val)}</${tag}>`,
-        );
-      });
-      return `<tr>${cells.join("")}</tr>`;
-    })
-    .join("\n");
+  const renderedRows = rows.map((row, r) => {
+    const tag = r === 0 && rows.length > 1 ? "th" : "td";
+    const cells: string[] = [];
+    row.forEach((val, c) => {
+      const key = `${r},${c}`;
+      if (coveredSet.has(key)) return;
+      const m = anchorMap.get(key);
+      const cs = m && m.end.col > c ? ` colspan="${m.end.col - c + 1}"` : "";
+      const rs = m && m.end.row > r ? ` rowspan="${m.end.row - r + 1}"` : "";
+      const st = sheet.cells[coordToAddress(r, c)]?.s;
+      const styles = [`text-align:${st?.align ?? aligns[c] ?? "left"}`];
+      if (st?.bold) styles.push("font-weight:600");
+      if (st?.italic) styles.push("font-style:italic");
+      if (st?.strike) styles.push("text-decoration:line-through");
+      cells.push(`<${tag}${cs}${rs} style="${styles.join(";")}">${xmlEscape(val)}</${tag}>`);
+    });
+    return `<tr>${cells.join("")}</tr>`;
+  });
+
+  const tableInner =
+    renderedRows.length > 1 && !headerHasRowspan
+      ? `<thead>\n${renderedRows[0]}\n</thead>\n<tbody>\n${renderedRows.slice(1).join("\n")}\n</tbody>`
+      : `<tbody>\n${renderedRows.join("\n")}\n</tbody>`;
+  const pageOrientation = aligns.length > 5 ? "landscape" : "portrait";
 
   return `<!doctype html>
 <html lang="en">
@@ -218,16 +227,19 @@ export function sheetToHtml(
 <meta charset="utf-8">
 <title>${xmlEscape(title)}</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;margin:24px;color:#1f2328}
-table{border-collapse:collapse;width:100%;font-size:14px}
+@page{size:${pageOrientation};margin:12mm}
+body{font-family:system-ui,-apple-system,sans-serif;margin:24px;color:#1f2328;background:#fff}
+h1{font-size:18px;margin:0 0 12px}
+table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border:1px solid #d0d7de;padding:6px 10px;font-variant-numeric:tabular-nums}
 th{background:#f6f8fa;font-weight:600}
+@media print{body{margin:0}thead{display:table-header-group}tr{break-inside:avoid}}
 </style>
 </head>
 <body>
 <h1>${xmlEscape(title)}</h1>
 <table>
-${bodyRows}
+${tableInner}
 </table>
 </body>
 </html>
