@@ -5,6 +5,6 @@
   "minAppVersion": "1.6.0",
   "description": "Create lightweight, native spreadsheets with formulas, formatting, and mobile support.",
   "author": "caina",
-  "authorUrl": "http://localhost:3000/caina/obsidian-sheets",
+  "authorUrl": "https://github.com/cainamaturo/obsidian-sheets",
   "isDesktopOnly": false
 }

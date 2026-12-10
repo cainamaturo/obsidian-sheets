@@ -49,4 +49,4 @@ This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i
 
 - **Regression discipline:** Any bug fix must include a regression test in `tests/`.
 - **Commits:** Write clean, human Conventional Commits (`feat:`, `fix:`, `refactor:`, `style:`, `test:`, `docs:`, `chore:`), one logical change per commit, concise subject + brief *why* body when non-obvious.
-- **Push:** Push verified feature commits to `origin` (`http://localhost:3000/caina/obsidian-sheets`, branch `main`). Never commit `main.js`, `node_modules/`, or `test/`.
+- **Push:** Push verified feature commits to `origin` (`https://github.com/cainamaturo/obsidian-sheets`, branch `main`). Never commit `main.js`, `node_modules/`, or `test/`.
