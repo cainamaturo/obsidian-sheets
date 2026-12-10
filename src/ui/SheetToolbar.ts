@@ -67,6 +67,10 @@ export class SheetToolbar extends Component {
   private formatLabelEl!: HTMLElement;
   private overflowBtn!: HTMLButtonElement;
   private overflowIconEl!: HTMLElement;
+  private zoomOutBtn!: HTMLButtonElement;
+  private zoomResetBtn!: HTMLButtonElement;
+  private zoomLabelEl!: HTMLElement;
+  private zoomInBtn!: HTMLButtonElement;
 
   private activeBorderStyle: BorderStyleKind = "thin";
   private activeBorderColor: ColorValue | undefined = undefined;
@@ -507,6 +511,40 @@ export class SheetToolbar extends Component {
         this.callbacks.isLocalizedFormulas?.() ?? false,
       );
     });
+
+    this.barEl.createSpan({ cls: "os-tb-spacer os-tb-secondary" });
+
+    const zoomGroup = this.makeGroup(t("tb.grp.zoom"), "os-tb-secondary os-tb-zoom-group");
+    this.zoomOutBtn = this.makeIconBtn(zoomGroup, "minus", t("tb.zoomOut"), () => {
+      this.grid.stepZoom(-1);
+    });
+    this.zoomResetBtn = zoomGroup.createEl("button", {
+      cls: "clickable-icon os-tb-btn os-tb-format-btn os-tb-zoom-btn",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.zoomReset"),
+        "data-tooltip-position": "bottom",
+      },
+    });
+    this.zoomLabelEl = this.zoomResetBtn.createSpan({
+      cls: "os-tb-format-label os-tb-zoom-label",
+      text: "100%",
+    });
+    this.registerDomEvent(this.zoomResetBtn, "click", () => {
+      this.grid.resetZoom();
+    });
+    this.zoomInBtn = this.makeIconBtn(zoomGroup, "plus", t("tb.zoomIn"), () => {
+      this.grid.stepZoom(1);
+    });
+    this.syncZoom(this.grid.getZoom());
+  }
+
+  syncZoom(zoom: number): void {
+    const pct = Math.round(zoom * 100);
+    this.zoomLabelEl.setText(`${pct}%`);
+    this.zoomResetBtn.toggleClass("is-active", pct !== 100);
+    this.zoomOutBtn.setAttribute("aria-disabled", String(pct <= 50));
+    this.zoomInBtn.setAttribute("aria-disabled", String(pct >= 200));
   }
 
   private makeGroup(label: string, extraCls?: string): HTMLElement {

@@ -261,6 +261,19 @@
   white-space: nowrap;
 }
 
+.os-tb-zoom-group {
+  gap: 0;
+}
+
+.os-sheet-root button.os-tb-zoom-btn {
+  min-inline-size: 46px;
+  padding: 0 var(--size-2-2);
+}
+
+.os-tb-zoom-label {
+  font-variant-numeric: tabular-nums;
+}
+
 .os-tb-divider {
   inline-size: 1px;
   block-size: 18px;
@@ -1165,8 +1178,8 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: 44px;
-  block-size: 28px;
+  inline-size: var(--os-row-hdr-w, 44px);
+  block-size: var(--os-col-hdr-h, 28px);
   background: var(--os-header-bg);
   border-inline-end: 1px solid var(--os-border);
   border-block-end: 1px solid var(--os-border);
@@ -1193,12 +1206,12 @@
   inset-block-start: 0;
   inset-inline-start: 0;
   inline-size: var(--os-w, 120px);
-  block-size: 28px;
+  block-size: var(--os-col-hdr-h, 28px);
   transform: translate3d(calc(var(--os-x, 0px) + var(--os-shift-x, 0px)), 0, 0);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-ui-smaller);
+  font-size: calc(var(--font-ui-smaller) * var(--os-zoom, 1));
   font-weight: var(--font-medium);
   color: var(--text-muted);
   background: var(--os-header-bg);
@@ -1267,13 +1280,13 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: 44px;
+  inline-size: var(--os-row-hdr-w, 44px);
   block-size: var(--os-h, 32px);
   transform: translate3d(0, calc(var(--os-y, 0px) + var(--os-shift-y, 0px)), 0);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-ui-smaller);
+  font-size: calc(var(--font-ui-smaller) * var(--os-zoom, 1));
   font-variant-numeric: tabular-nums;
   color: var(--text-faint);
   background: var(--os-header-bg);
@@ -1537,8 +1550,8 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: 32px;
-  block-size: 28px;
+  inline-size: calc(32px * var(--os-zoom, 1));
+  block-size: var(--os-col-hdr-h, 28px);
   transform: translate3d(var(--os-x, 0px), 0, 0);
   display: inline-flex;
   align-items: center;
@@ -1560,8 +1573,8 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
-  inline-size: 44px;
-  block-size: 28px;
+  inline-size: var(--os-row-hdr-w, 44px);
+  block-size: calc(28px * var(--os-zoom, 1));
   transform: translate3d(0, var(--os-y, 0px), 0);
   display: inline-flex;
   align-items: center;
@@ -1598,9 +1611,9 @@
   );
   display: flex;
   align-items: center;
-  padding-inline: var(--size-4-2);
+  padding-inline: calc(var(--size-4-2) * var(--os-zoom, 1));
   font-family: var(--font-text);
-  font-size: var(--table-text-size, var(--font-ui-medium));
+  font-size: calc(var(--table-text-size, var(--font-ui-medium)) * var(--os-zoom, 1));
   line-height: var(--table-line-height, 1.35);
   color: var(--table-text-color, var(--text-normal));
   background-color: var(--os-cell-bg);
@@ -1624,8 +1637,8 @@
 }
 
 .os-compact .os-cell {
-  font-size: var(--font-ui-small);
-  padding-inline: var(--size-2-3);
+  font-size: calc(var(--font-ui-small) * var(--os-zoom, 1));
+  padding-inline: calc(var(--size-2-3) * var(--os-zoom, 1));
 }
 
 .os-no-gridlines .os-cell {
@@ -1691,7 +1704,7 @@
 
 .os-cell.os-code {
   font-family: var(--font-monospace);
-  font-size: var(--font-ui-small);
+  font-size: calc(var(--font-ui-small) * var(--os-zoom, 1));
 }
 
 .os-cell.os-has-font-family,
@@ -1699,7 +1712,10 @@
   font-family: var(--os-font-family);
 }
 
-.os-cell.os-has-font-size,
+.os-cell.os-has-font-size {
+  font-size: calc(var(--os-font-size) * var(--os-zoom, 1));
+}
+
 .os-embed-cell.os-has-font-size {
   font-size: var(--os-font-size);
 }
@@ -1774,7 +1790,7 @@
 .os-cell.os-cell-error {
   color: var(--text-error);
   font-family: var(--font-monospace);
-  font-size: var(--font-ui-smaller);
+  font-size: calc(var(--font-ui-smaller) * var(--os-zoom, 1));
 }
 
 .os-cell-link {
@@ -1903,13 +1919,13 @@
   min-inline-size: var(--os-w, 120px);
   block-size: var(--os-h, 32px);
   transform: translate3d(var(--os-x, 0px), var(--os-y, 0px), 0);
-  padding-inline: var(--size-4-2);
+  padding-inline: calc(var(--size-4-2) * var(--os-zoom, 1));
   border: 2px solid var(--os-accent);
   border-radius: 0;
   background-color: var(--background-primary);
   color: var(--text-normal);
   font-family: var(--font-text);
-  font-size: var(--table-text-size, var(--font-ui-medium));
+  font-size: calc(var(--table-text-size, var(--font-ui-medium)) * var(--os-zoom, 1));
   outline: none;
   box-shadow: var(--shadow-s);
   z-index: 18;

@@ -43,6 +43,7 @@ export interface GridCallbacks {
   getShowRowHeaders?: () => boolean;
   isLocalizedFormulas?: () => boolean;
   isReadOnly?: () => boolean;
+  onZoomChange?: (zoom: number) => void;
   onEditStateChange?: (editing: {
     active: boolean;
     coord: CellCoord;
@@ -61,6 +62,9 @@ const ADD_BTN_COL_WIDTH = 34;
 const ADD_BTN_ROW_HEIGHT = 30;
 const OVERSCAN_ROWS = 5;
 const OVERSCAN_COLS = 2;
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 2.0;
+const ZOOM_STEP = 0.1;
 
 let gridLabelCounter = 0;
 
@@ -102,6 +106,7 @@ export class VirtualGrid extends Component {
   private rowOffsets = new Float64Array(0);
   private totalWidth = 0;
   private totalHeight = 0;
+  private zoom = 1;
 
   private renderedCells = new Map<string, HTMLElement>();
   private renderedColHeaders = new Map<number, HTMLElement>();
@@ -327,6 +332,44 @@ export class VirtualGrid extends Component {
     this.renderVisible(true);
   }
 
+  getZoom(): number {
+    return this.zoom;
+  }
+
+  setZoom(nextZoom: number): void {
+    const snapped = Math.round(clamp(nextZoom, MIN_ZOOM, MAX_ZOOM) * 10) / 10;
+    if (snapped === this.zoom) return;
+    const prevZoom = this.zoom;
+    const scrollRatioX =
+      this.totalWidth > 0 ? this.viewportEl.scrollLeft / this.totalWidth : 0;
+    const scrollRatioY =
+      this.totalHeight > 0 ? this.viewportEl.scrollTop / this.totalHeight : 0;
+
+    this.zoom = snapped;
+    this.rebuildMetrics();
+    if (prevZoom > 0) {
+      this.viewportEl.scrollLeft = Math.round(scrollRatioX * this.totalWidth);
+      this.viewportEl.scrollTop = Math.round(scrollRatioY * this.totalHeight);
+    }
+    this.renderVisible(false);
+    this.callbacks.onZoomChange?.(this.zoom);
+  }
+
+  stepZoom(deltaSteps: number): void {
+    this.setZoom(this.zoom + deltaSteps * ZOOM_STEP);
+  }
+
+  resetZoom(): void {
+    this.setZoom(1);
+  }
+
+  private isQuickFontSizeEnabled(): boolean {
+    const vault = this.app.vault as unknown as {
+      getConfig?: (key: string) => unknown;
+    };
+    return vault.getConfig?.("baseFontSizeAction") !== false;
+  }
+
   isCurrentlyEditing(): boolean {
     return this.isEditing;
   }
@@ -439,12 +482,16 @@ export class VirtualGrid extends Component {
 
   private getRowHeaderWidth(): number {
     if (this.isReadOnly()) return 0;
-    return this.callbacks.getShowRowHeaders?.() === false ? 0 : ROW_HEADER_WIDTH;
+    return this.callbacks.getShowRowHeaders?.() === false
+      ? 0
+      : Math.round(ROW_HEADER_WIDTH * this.zoom);
   }
 
   private getColHeaderHeight(): number {
     if (this.isReadOnly()) return 0;
-    return this.callbacks.getShowColumnHeaders?.() === false ? 0 : COL_HEADER_HEIGHT;
+    return this.callbacks.getShowColumnHeaders?.() === false
+      ? 0
+      : Math.round(COL_HEADER_HEIGHT * this.zoom);
   }
 
   scrollCellIntoView(coord: CellCoord): void {
@@ -574,6 +621,23 @@ export class VirtualGrid extends Component {
         this.scheduleRender();
       },
       { passive: true },
+    );
+
+    this.registerDomEvent(
+      this.viewportEl,
+      "wheel",
+      (evt) => {
+        if (
+          (evt.ctrlKey || evt.metaKey) &&
+          evt.deltaY !== 0 &&
+          this.isQuickFontSizeEnabled()
+        ) {
+          evt.preventDefault();
+          evt.stopPropagation();
+          this.stepZoom(evt.deltaY < 0 ? 1 : -1);
+        }
+      },
+      { passive: false },
     );
 
     this.registerDomEvent(this.cornerEl, "click", () => {
@@ -788,10 +852,12 @@ export class VirtualGrid extends Component {
       evt.preventDefault();
       const col = Number.parseInt(resizeEl.getAttribute("data-col") ?? "-1", 10);
       if (col >= 0) {
+        const sheet = this.store.getActiveSheet();
         this.dragMode = "resize-col";
         this.dragResizeCol = col;
         this.dragResizeStartX = evt.clientX;
-        this.dragResizeInitialWidth = this.getColWidth(col);
+        this.dragResizeInitialWidth =
+          getColumnMeta(sheet, col)?.width ?? DEFAULT_COL_WIDTH;
         this.dragResizePreviewWidth = this.dragResizeInitialWidth;
         this.updateResizeGuide();
       }
@@ -979,7 +1045,7 @@ export class VirtualGrid extends Component {
     if (this.dragMode === "none") return;
 
     if (this.dragMode === "resize-col") {
-      const delta = evt.clientX - this.dragResizeStartX;
+      const delta = (evt.clientX - this.dragResizeStartX) / this.zoom;
       const nextWidth = Math.round(
         clamp(this.dragResizeInitialWidth + delta, 48, 800),
       );
@@ -1001,7 +1067,8 @@ export class VirtualGrid extends Component {
       const colHdrH = this.getColHeaderHeight();
       const contentX = evt.clientX - rect.left + this.viewportEl.scrollLeft - rowHdrW;
       const contentY = evt.clientY - rect.top + this.viewportEl.scrollTop - colHdrH;
-      const baseRowH = this.callbacks.getRowBaseHeight();
+      const scaledColW = Math.round(DEFAULT_COL_WIDTH * this.zoom);
+      const scaledRowH = Math.round(this.callbacks.getRowBaseHeight() * this.zoom);
 
       let nextRows = sheet.rowCount;
       let nextCols = sheet.colCount;
@@ -1012,7 +1079,7 @@ export class VirtualGrid extends Component {
         if (contentX >= this.totalWidth) {
           rawCols =
             sheet.colCount +
-            Math.round((contentX - this.totalWidth) / DEFAULT_COL_WIDTH);
+            Math.round((contentX - this.totalWidth) / scaledColW);
         } else {
           rawCols = this.nearestColBoundary(contentX);
         }
@@ -1025,7 +1092,7 @@ export class VirtualGrid extends Component {
         if (contentY >= this.totalHeight) {
           rawRows =
             sheet.rowCount +
-            Math.round((contentY - this.totalHeight) / baseRowH);
+            Math.round((contentY - this.totalHeight) / scaledRowH);
         } else {
           rawRows = this.nearestRowBoundary(contentY);
         }
@@ -1356,7 +1423,8 @@ export class VirtualGrid extends Component {
     const col = this.dragResizeCol;
     if (col < 0) return;
     const prevWidth = this.getColWidth(col);
-    const diff = this.dragResizePreviewWidth - prevWidth;
+    const scaledNext = Math.round(this.dragResizePreviewWidth * this.zoom);
+    const diff = scaledNext - prevWidth;
     if (diff === 0) return;
 
     for (let c = col + 1; c < this.colOffsets.length; c++) {
@@ -1364,7 +1432,7 @@ export class VirtualGrid extends Component {
     }
     this.totalWidth += diff;
     this.sizerEl.setCssProps({
-      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
+      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + Math.round(ADD_BTN_COL_WIDTH * this.zoom)}px`,
     });
     this.updateGridEdgeHandles();
     this.updateResizeGuide();
@@ -1388,18 +1456,19 @@ export class VirtualGrid extends Component {
     const sheet = this.store.getActiveSheet();
     const rowHdrW = this.getRowHeaderWidth();
     const colHdrH = this.getColHeaderHeight();
-    const baseRowH = this.callbacks.getRowBaseHeight();
+    const scaledColW = Math.round(DEFAULT_COL_WIDTH * this.zoom);
+    const scaledRowH = Math.round(this.callbacks.getRowBaseHeight() * this.zoom);
 
     const targetRows = this.dragGridTargetRows;
     const targetCols = this.dragGridTargetCols;
     const previewW =
       targetCols <= sheet.colCount
         ? (this.colOffsets[targetCols] ?? 0)
-        : this.totalWidth + (targetCols - sheet.colCount) * DEFAULT_COL_WIDTH;
+        : this.totalWidth + (targetCols - sheet.colCount) * scaledColW;
     const previewH =
       targetRows <= sheet.rowCount
         ? (this.rowOffsets[targetRows] ?? 0)
-        : this.totalHeight + (targetRows - sheet.rowCount) * baseRowH;
+        : this.totalHeight + (targetRows - sheet.rowCount) * scaledRowH;
 
     const dR = targetRows - sheet.rowCount;
     const dC = targetCols - sheet.colCount;
@@ -1689,12 +1758,13 @@ export class VirtualGrid extends Component {
   private rebuildMetrics(): void {
     const sheet = this.store.getActiveSheet();
     const baseRowH = this.callbacks.getRowBaseHeight();
+    const z = this.zoom;
 
     this.colOffsets = new Float64Array(sheet.colCount + 1);
     let x = 0;
     for (let c = 0; c < sheet.colCount; c++) {
       this.colOffsets[c] = x;
-      x += getColumnMeta(sheet, c)?.width ?? DEFAULT_COL_WIDTH;
+      x += Math.round((getColumnMeta(sheet, c)?.width ?? DEFAULT_COL_WIDTH) * z);
     }
     this.colOffsets[sheet.colCount] = x;
     this.totalWidth = x;
@@ -1703,14 +1773,22 @@ export class VirtualGrid extends Component {
     let y = 0;
     for (let r = 0; r < sheet.rowCount; r++) {
       this.rowOffsets[r] = y;
-      y += getRowMeta(sheet, r)?.height ?? baseRowH;
+      y += Math.round((getRowMeta(sheet, r)?.height ?? baseRowH) * z);
     }
     this.rowOffsets[sheet.rowCount] = y;
     this.totalHeight = y;
 
+    const scaledRowHdrW = Math.round(ROW_HEADER_WIDTH * z);
+    const scaledColHdrH = Math.round(COL_HEADER_HEIGHT * z);
+    this.viewportEl.setCssProps({
+      "--os-zoom": String(z),
+      "--os-row-hdr-w": `${scaledRowHdrW}px`,
+      "--os-col-hdr-h": `${scaledColHdrH}px`,
+    });
+
     this.sizerEl.setCssProps({
-      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + ADD_BTN_COL_WIDTH}px`,
-      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight() + ADD_BTN_ROW_HEIGHT}px`,
+      "--os-total-w": `${this.totalWidth + this.getRowHeaderWidth() + Math.round(ADD_BTN_COL_WIDTH * z)}px`,
+      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight() + Math.round(ADD_BTN_ROW_HEIGHT * z)}px`,
     });
     this.updateGridEdgeHandles();
   }

@@ -203,6 +203,44 @@ export class SheetView extends TextFileView {
     });
     this.syncReadOnlyUI();
 
+    this.registerDomEvent(
+      this.contentEl,
+      "keydown",
+      (evt) => {
+        if (!this.grid || this.grid.isCurrentlyEditing()) return;
+        const mod = evt.ctrlKey || evt.metaKey;
+        if (!mod) return;
+        if (
+          evt.key === "+" ||
+          evt.key === "=" ||
+          evt.code === "Equal" ||
+          evt.code === "NumpadAdd"
+        ) {
+          evt.preventDefault();
+          evt.stopPropagation();
+          this.grid.stepZoom(1);
+        } else if (
+          evt.key === "-" ||
+          evt.key === "_" ||
+          evt.code === "Minus" ||
+          evt.code === "NumpadSubtract"
+        ) {
+          evt.preventDefault();
+          evt.stopPropagation();
+          this.grid.stepZoom(-1);
+        } else if (
+          evt.key === "0" ||
+          evt.code === "Digit0" ||
+          evt.code === "Numpad0"
+        ) {
+          evt.preventDefault();
+          evt.stopPropagation();
+          this.grid.resetZoom();
+        }
+      },
+      { capture: true },
+    );
+
     await Promise.resolve();
   }
 
@@ -564,6 +602,9 @@ export class SheetView extends TextFileView {
       getShowRowHeaders: () => this.plugin.settings.showRowHeaders,
       isLocalizedFormulas: () => this.plugin.settings.localizedFormulas,
       isReadOnly: () => this.readOnly,
+      onZoomChange: (zoom) => {
+        this.toolbar?.syncZoom(zoom);
+      },
       onEditStateChange: (editing) => {
         this.formulaBar?.onGridEditStateChange(editing);
         this.mobileBar?.onEditStateChange(editing.active);
