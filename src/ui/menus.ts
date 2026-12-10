@@ -201,6 +201,37 @@ export function openColumnContextMenu(
 
   menu.addSeparator();
 
+  const sheet = store.getActiveSheet();
+  const sel = store.getSelection();
+  const isMultiCols =
+    sel.start.row === 0 &&
+    sel.end.row === sheet.rowCount - 1 &&
+    col >= sel.start.col &&
+    col <= sel.end.col;
+  const moveStart = isMultiCols ? sel.start.col : col;
+  const moveCount = isMultiCols ? sel.end.col - sel.start.col + 1 : 1;
+
+  if (moveStart > 0) {
+    menu.addItem((item) =>
+      item
+        .setTitle(t("menu.moveColLeft"))
+        .setIcon("arrow-left")
+        .onClick(() => store.moveCols(moveStart, moveCount, moveStart - 1)),
+    );
+  }
+  if (moveStart + moveCount < sheet.colCount) {
+    menu.addItem((item) =>
+      item
+        .setTitle(t("menu.moveColRight"))
+        .setIcon("arrow-right")
+        .onClick(() =>
+          store.moveCols(moveStart, moveCount, moveStart + moveCount + 1),
+        ),
+    );
+  }
+
+  menu.addSeparator();
+
   menu.addItem((item) =>
     item
       .setTitle(t("menu.insColLeft"))
@@ -230,6 +261,14 @@ export function openRowContextMenu(
 ): void {
   const menu = new Menu();
   const sheet = store.getActiveSheet();
+  const sel = store.getSelection();
+  const isMultiRows =
+    sel.start.col === 0 &&
+    sel.end.col === sheet.colCount - 1 &&
+    row >= sel.start.row &&
+    row <= sel.end.row;
+  const moveStart = isMultiRows ? sel.start.row : row;
+  const moveCount = isMultiRows ? sel.end.row - sel.start.row + 1 : 1;
 
   menu.addItem((item) =>
     item
@@ -243,6 +282,28 @@ export function openRowContextMenu(
       .setIcon("arrow-down-to-line")
       .onClick(() => store.insertRows(row + 1, 1)),
   );
+
+  if (moveStart > 0 || moveStart + moveCount < sheet.rowCount) {
+    menu.addSeparator();
+    if (moveStart > 0) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t("menu.moveRowUp"))
+          .setIcon("arrow-up")
+          .onClick(() => store.moveRows(moveStart, moveCount, moveStart - 1)),
+      );
+    }
+    if (moveStart + moveCount < sheet.rowCount) {
+      menu.addItem((item) =>
+        item
+          .setTitle(t("menu.moveRowDown"))
+          .setIcon("arrow-down")
+          .onClick(() =>
+            store.moveRows(moveStart, moveCount, moveStart + moveCount + 1),
+          ),
+      );
+    }
+  }
 
   menu.addSeparator();
 

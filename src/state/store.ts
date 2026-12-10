@@ -798,12 +798,17 @@ export class WorkbookStore {
     );
   }
 
-  setRowHeight(row: number, height: number): void {
+  setRowHeight(row: number, height: number | undefined): void {
     const sheet = this.getActiveSheet();
     const prev = sheet.rows?.[String(row)];
+    const target = height !== undefined ? Math.round(height) : undefined;
+    if (prev?.height === target) return;
     this.runStructuralMutation(
       () => {
-        setRowMeta(sheet, row, { ...(prev ?? {}), height });
+        const next = { ...(prev ?? {}) };
+        if (target !== undefined) next.height = target;
+        else delete next.height;
+        setRowMeta(sheet, row, next);
       },
       "structure",
       true,

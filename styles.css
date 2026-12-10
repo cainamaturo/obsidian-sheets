@@ -75,6 +75,7 @@
 .os-read-only .os-fill-handle,
 .os-read-only .os-move-handle,
 .os-read-only .os-col-resize,
+.os-read-only .os-row-resize,
 .os-read-only .os-grid-edge-col,
 .os-read-only .os-grid-edge-row,
 .os-read-only .os-grid-edge-corner {
@@ -1143,8 +1144,10 @@
   -webkit-user-select: none;
 }
 
+.os-grid-viewport:focus,
 .os-grid-viewport:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--os-accent);
+  outline: none;
+  box-shadow: none;
 }
 
 .os-grid-sizer {
@@ -1310,6 +1313,20 @@
   font-weight: var(--font-semibold);
 }
 
+.os-row-resize {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -3px;
+  block-size: 7px;
+  cursor: row-resize;
+  z-index: 2;
+}
+
+.os-row-resize:hover {
+  background-color: var(--os-accent);
+  opacity: 0.5;
+}
+
 /* Data cells */
 .os-cells-layer {
   position: absolute;
@@ -1324,6 +1341,17 @@
   inset-inline-start: 0;
   inline-size: 2px;
   transform: translate3d(var(--os-x, 0px), 0, 0);
+  background-color: var(--os-accent);
+  pointer-events: none;
+  z-index: 28;
+}
+
+.os-row-resize-guide {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 2px;
+  transform: translate3d(0, var(--os-y, 0px), 0);
   background-color: var(--os-accent);
   pointer-events: none;
   z-index: 28;

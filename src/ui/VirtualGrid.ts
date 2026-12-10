@@ -87,6 +87,7 @@ export class VirtualGrid extends Component {
   private fillHandleEl: HTMLElement;
   private fillPreviewEl: HTMLElement;
   private resizeGuideEl: HTMLElement;
+  private rowResizeGuideEl: HTMLElement;
   private dropColLineEl: HTMLElement;
   private dropRowLineEl: HTMLElement;
   private dragGhostEl: HTMLElement;
@@ -128,6 +129,7 @@ export class VirtualGrid extends Component {
     | "move-rows"
     | "move-cells"
     | "resize-col"
+    | "resize-row"
     | "grid-resize-cols"
     | "grid-resize-rows"
     | "grid-resize-both"
@@ -150,6 +152,10 @@ export class VirtualGrid extends Component {
   private dragResizeStartX = 0;
   private dragResizeInitialWidth = DEFAULT_COL_WIDTH;
   private dragResizePreviewWidth = DEFAULT_COL_WIDTH;
+  private dragResizeRow = -1;
+  private dragResizeStartY = 0;
+  private dragResizeInitialHeight = DEFAULT_ROW_HEIGHT;
+  private dragResizePreviewHeight = DEFAULT_ROW_HEIGHT;
   private dragFillSource: CellRange | null = null;
   private dragFillTarget: CellRange | null = null;
 
@@ -205,6 +211,7 @@ export class VirtualGrid extends Component {
     this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
     this.movePreviewEl = this.sizerEl.createDiv({ cls: "os-move-preview os-hidden" });
     this.resizeGuideEl = this.sizerEl.createDiv({ cls: "os-col-resize-guide os-hidden" });
+    this.rowResizeGuideEl = this.sizerEl.createDiv({ cls: "os-row-resize-guide os-hidden" });
     this.dropColLineEl = this.sizerEl.createDiv({ cls: "os-drop-col-line os-hidden" });
     this.dropRowLineEl = this.sizerEl.createDiv({ cls: "os-drop-row-line os-hidden" });
     this.dragGhostEl = this.sizerEl.createDiv({ cls: "os-drag-ghost os-hidden" });
@@ -688,6 +695,13 @@ export class VirtualGrid extends Component {
         return;
       }
 
+      const rowResizeEl = target.closest(".os-row-resize");
+      if (rowResizeEl) {
+        const row = Number.parseInt(rowResizeEl.getAttribute("data-row") ?? "-1", 10);
+        if (row >= 0) this.store.setRowHeight(row, undefined);
+        return;
+      }
+
       const cellEl = target.closest(".os-cell");
       if (cellEl) {
         const coord = this.readCellDataset(cellEl);
@@ -705,7 +719,14 @@ export class VirtualGrid extends Component {
         evt.preventDefault();
         const col = Number.parseInt(colHdr.getAttribute("data-col") ?? "-1", 10);
         if (col >= 0) {
-          this.store.selectColumn(col);
+          const sheet = this.store.getActiveSheet();
+          const sel = this.store.getSelection();
+          const inFullColSel =
+            sel.start.row === 0 &&
+            sel.end.row === sheet.rowCount - 1 &&
+            col >= sel.start.col &&
+            col <= sel.end.col;
+          if (!inFullColSel) this.store.selectColumn(col);
           this.callbacks.onOpenColMenu?.(evt, col);
         }
         return;
@@ -717,7 +738,14 @@ export class VirtualGrid extends Component {
         evt.preventDefault();
         const row = Number.parseInt(rowHdr.getAttribute("data-row") ?? "-1", 10);
         if (row >= 0) {
-          this.store.selectRow(row);
+          const sheet = this.store.getActiveSheet();
+          const sel = this.store.getSelection();
+          const inFullRowSel =
+            sel.start.col === 0 &&
+            sel.end.col === sheet.colCount - 1 &&
+            row >= sel.start.row &&
+            row <= sel.end.row;
+          if (!inFullRowSel) this.store.selectRow(row);
           this.callbacks.onOpenRowMenu?.(evt, row);
         }
         return;
@@ -860,6 +888,24 @@ export class VirtualGrid extends Component {
           getColumnMeta(sheet, col)?.width ?? DEFAULT_COL_WIDTH;
         this.dragResizePreviewWidth = this.dragResizeInitialWidth;
         this.updateResizeGuide();
+      }
+      return;
+    }
+
+    // Row resize drag
+    const rowResizeEl = target.closest(".os-row-resize");
+    if (!readOnly && rowResizeEl) {
+      evt.preventDefault();
+      const row = Number.parseInt(rowResizeEl.getAttribute("data-row") ?? "-1", 10);
+      if (row >= 0) {
+        const sheet = this.store.getActiveSheet();
+        this.dragMode = "resize-row";
+        this.dragResizeRow = row;
+        this.dragResizeStartY = evt.clientY;
+        this.dragResizeInitialHeight =
+          getRowMeta(sheet, row)?.height ?? this.callbacks.getRowBaseHeight();
+        this.dragResizePreviewHeight = this.dragResizeInitialHeight;
+        this.updateRowResizeGuide();
       }
       return;
     }
@@ -1056,6 +1102,18 @@ export class VirtualGrid extends Component {
       return;
     }
 
+    if (this.dragMode === "resize-row") {
+      const delta = (evt.clientY - this.dragResizeStartY) / this.zoom;
+      const nextHeight = Math.round(
+        clamp(this.dragResizeInitialHeight + delta, 22, 400),
+      );
+      if (nextHeight !== this.dragResizePreviewHeight) {
+        this.dragResizePreviewHeight = nextHeight;
+        this.applyLiveRowResizePreview();
+      }
+      return;
+    }
+
     if (
       this.dragMode === "grid-resize-cols" ||
       this.dragMode === "grid-resize-rows" ||
@@ -1227,6 +1285,9 @@ export class VirtualGrid extends Component {
     const resizeCol = this.dragResizeCol;
     const resizeInitW = this.dragResizeInitialWidth;
     const resizePreviewW = this.dragResizePreviewWidth;
+    const resizeRow = this.dragResizeRow;
+    const resizeInitH = this.dragResizeInitialHeight;
+    const resizePreviewH = this.dragResizePreviewHeight;
     const gridTargetRows = this.dragGridTargetRows;
     const gridTargetCols = this.dragGridTargetCols;
     const moveRange = this.dragMoveRange;
@@ -1240,6 +1301,7 @@ export class VirtualGrid extends Component {
     // store->renderVisible() callbacks never re-apply drag visuals onto fresh cells.
     this.dragMode = "none";
     this.dragResizeCol = -1;
+    this.dragResizeRow = -1;
     this.dragFillSource = null;
     this.dragFillTarget = null;
     this.dragMoveRange = null;
@@ -1253,6 +1315,13 @@ export class VirtualGrid extends Component {
       this.resizeGuideEl.addClass("os-hidden");
       if (resizePreviewW !== resizeInitW) {
         this.store.setColumnWidth(resizeCol, resizePreviewW);
+      }
+      return;
+    }
+    if (mode === "resize-row" && resizeRow >= 0) {
+      this.rowResizeGuideEl.addClass("os-hidden");
+      if (resizePreviewH !== resizeInitH) {
+        this.store.setRowHeight(resizeRow, resizePreviewH);
       }
       return;
     }
@@ -1450,6 +1519,39 @@ export class VirtualGrid extends Component {
       this.getColWidth(this.dragResizeCol);
     this.resizeGuideEl.removeClass("os-hidden");
     this.resizeGuideEl.setCssProps({ "--os-x": `${x}px` });
+  }
+
+  private applyLiveRowResizePreview(): void {
+    const row = this.dragResizeRow;
+    if (row < 0) return;
+    const prevHeight = this.getRowHeight(row);
+    const scaledNext = Math.round(this.dragResizePreviewHeight * this.zoom);
+    const diff = scaledNext - prevHeight;
+    if (diff === 0) return;
+
+    for (let r = row + 1; r < this.rowOffsets.length; r++) {
+      this.rowOffsets[r] = (this.rowOffsets[r] ?? 0) + diff;
+    }
+    this.totalHeight += diff;
+    this.sizerEl.setCssProps({
+      "--os-total-h": `${this.totalHeight + this.getColHeaderHeight() + Math.round(ADD_BTN_ROW_HEIGHT * this.zoom)}px`,
+    });
+    this.updateGridEdgeHandles();
+    this.updateRowResizeGuide();
+    this.scheduleRender();
+  }
+
+  private updateRowResizeGuide(): void {
+    if (this.dragResizeRow < 0) {
+      this.rowResizeGuideEl.addClass("os-hidden");
+      return;
+    }
+    const y =
+      this.getColHeaderHeight() +
+      this.getRowTop(this.dragResizeRow) +
+      this.getRowHeight(this.dragResizeRow);
+    this.rowResizeGuideEl.removeClass("os-hidden");
+    this.rowResizeGuideEl.setCssProps({ "--os-y": `${y}px` });
   }
 
   private updateGridResizePreview(clamped: boolean): void {
@@ -2007,11 +2109,15 @@ export class VirtualGrid extends Component {
       if (!el) {
         el = parent.createDiv({
           cls: "os-row-header",
-          text: String(row + 1),
           attr: {
             role: "rowheader",
             "data-row": String(row),
           },
+        });
+        el.createSpan({ cls: "os-header-label", text: String(row + 1) });
+        el.createDiv({
+          cls: "os-row-resize",
+          attr: { "data-row": String(row), "aria-hidden": "true" },
         });
         this.renderedRowHeaders.set(row, el);
       } else if (el.parentElement !== parent) {

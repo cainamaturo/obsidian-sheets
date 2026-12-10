@@ -157,12 +157,17 @@ describe("WorkbookStore and undo/redo history", () => {
     expect(store.getEvaluatedValue(0, 0)).toBe("A");
     expect(store.getRawInputText(1, 2)).toBe("=A2+B2");
 
-    // Move rows: move row 1 above row 0
+    // Move rows: move row 1 above row 0 and verify custom row height moves with it
+    store.setRowHeight(1, 84);
     store.moveRows(1, 1, 0);
     expect(store.getEvaluatedValue(0, 0)).toBe(10);
     expect(store.getEvaluatedValue(1, 0)).toBe("A");
     expect(store.getEvaluatedValue(0, 2)).toBe(30);
+    expect(store.getActiveSheet().rows?.["0"]?.height).toBe(84);
+    expect(store.getActiveSheet().rows?.["1"]?.height).toBeUndefined();
 
+    store.undo();
+    expect(store.getActiveSheet().rows?.["1"]?.height).toBe(84);
     store.undo();
     // Move cell range
     store.moveRange(
