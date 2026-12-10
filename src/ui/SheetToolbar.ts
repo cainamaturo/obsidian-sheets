@@ -841,9 +841,9 @@ export class SheetToolbar extends Component {
     }
     const labels: Record<string, string> = {
       auto: t("tb.auto"),
-      number: "123",
+      number: t("fmt.num"),
       currency: effectiveFmt?.currency ?? this.callbacks.getDefaultCurrency(),
-      percent: "%",
+      percent: t("fmt.pct"),
       date: t("fmt.dateShort"),
       text: t("fmt.textShort"),
     };
