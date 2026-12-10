@@ -377,18 +377,21 @@ export function openFormatMenu(
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.auto"))
+      .setIcon("sparkles")
       .setChecked(curType === "auto")
       .onClick(() => setFmt(undefined)),
   );
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.num"))
+      .setIcon("hash")
       .setChecked(curType === "number")
       .onClick(() => setFmt({ type: "number", decimals: defaultDecimals })),
   );
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.curr", { code: defaultCurrency }))
+      .setIcon("coins")
       .setChecked(curType === "currency")
       .onClick(() =>
         setFmt({
@@ -401,18 +404,21 @@ export function openFormatMenu(
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.pct"))
+      .setIcon("percent")
       .setChecked(curType === "percent")
       .onClick(() => setFmt({ type: "percent", decimals: 1 })),
   );
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.date"))
+      .setIcon("calendar")
       .setChecked(curType === "date")
       .onClick(() => setFmt({ type: "date" })),
   );
   menu.addItem((item) =>
     item
       .setTitle(t("fmt.text"))
+      .setIcon("type")
       .setChecked(curType === "text")
       .onClick(() => setFmt({ type: "text" })),
   );

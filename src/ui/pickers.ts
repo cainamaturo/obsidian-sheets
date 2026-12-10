@@ -559,6 +559,7 @@ export function buildFormatMenuContent(
   };
 
   const addItem = (
+    icon: string,
     label: string,
     checked: boolean,
     onClick: () => void,
@@ -567,7 +568,13 @@ export function buildFormatMenuContent(
       cls: checked ? "os-pop-item is-selected" : "os-pop-item",
       attr: { type: "button", role: "menuitem" },
     });
-    btn.createSpan({ text: label });
+    const lead = btn.createSpan({ cls: "os-pop-item-lead" });
+    const iconEl = lead.createSpan({
+      cls: "os-tb-icon",
+      attr: { "aria-hidden": "true" },
+    });
+    setIcon(iconEl, icon);
+    lead.createSpan({ text: label });
     if (checked) {
       const chk = btn.createSpan({
         cls: "os-pop-check",
@@ -578,11 +585,12 @@ export function buildFormatMenuContent(
     btn.addEventListener("click", onClick);
   };
 
-  addItem(t("fmt.auto"), curType === "auto", () => setFmt(undefined));
-  addItem(t("fmt.num"), curType === "number", () =>
+  addItem("sparkles", t("fmt.auto"), curType === "auto", () => setFmt(undefined));
+  addItem("hash", t("fmt.num"), curType === "number", () =>
     setFmt({ type: "number", decimals: defaultDecimals }),
   );
   addItem(
+    "coins",
     t("fmt.curr", { code: defaultCurrency }),
     curType === "currency" && (!curCurrency || curCurrency === defaultCurrency),
     () =>
@@ -596,6 +604,7 @@ export function buildFormatMenuContent(
   for (const cc of customCurrencies) {
     if (cc.code.toUpperCase() === defaultCurrency) continue;
     addItem(
+      "coins",
       `${cc.code} (${cc.symbol})`,
       curType === "currency" && curCurrency === cc.code.toUpperCase(),
       () =>
@@ -607,28 +616,9 @@ export function buildFormatMenuContent(
     );
   }
 
-  addItem(t("fmt.pct"), curType === "percent", () =>
+  addItem("percent", t("fmt.pct"), curType === "percent", () =>
     setFmt({ type: "percent", decimals: 1 }),
   );
-  addItem(t("fmt.date"), curType === "date", () => setFmt({ type: "date" }));
-  addItem(t("fmt.text"), curType === "text", () => setFmt({ type: "text" }));
-
-  panelEl.createDiv({ cls: "os-pop-divider" });
-
-  addItem(t("fmt.incDec"), false, () => {
-    store.updateRangeStyle((s) => {
-      const base = s?.format ?? { type: "number", decimals: defaultDecimals };
-      const dec = Math.min(6, (base.decimals ?? defaultDecimals) + 1);
-      return { ...(s ?? {}), format: { ...base, decimals: dec } };
-    });
-    close();
-  });
-  addItem(t("fmt.decDec"), false, () => {
-    store.updateRangeStyle((s) => {
-      const base = s?.format ?? { type: "number", decimals: defaultDecimals };
-      const dec = Math.max(0, (base.decimals ?? defaultDecimals) - 1);
-      return { ...(s ?? {}), format: { ...base, decimals: dec } };
-    });
-    close();
-  });
+  addItem("calendar", t("fmt.date"), curType === "date", () => setFmt({ type: "date" }));
+  addItem("type", t("fmt.text"), curType === "text", () => setFmt({ type: "text" }));
 }

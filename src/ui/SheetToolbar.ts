@@ -570,6 +570,56 @@ export class SheetToolbar extends Component {
       );
     });
 
+    // Decrease & Increase decimal places icon buttons right beside format selector
+    const addDecimalBtn = (delta: -1 | 1, label: string): void => {
+      const btn = formatGroup.createEl("button", {
+        cls: "clickable-icon os-tb-btn os-tb-secondary",
+        attr: {
+          type: "button",
+          "aria-label": label,
+          "data-tooltip-position": "bottom",
+        },
+      });
+      const iconEl = btn.createSpan({
+        cls: "os-tb-icon",
+        attr: { "aria-hidden": "true" },
+      });
+      const svg = iconEl.createSvg("svg", {
+        attr: {
+          viewBox: "0 0 24 24",
+          width: "16",
+          height: "16",
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "2",
+          "stroke-linecap": "round",
+          "stroke-linejoin": "round",
+        },
+      });
+      if (delta < 0) {
+        svg.createSvg("circle", { attr: { cx: "6.5", cy: "11", r: "1", fill: "currentColor" } });
+        svg.createSvg("rect", { attr: { x: "11", y: "4", width: "6", height: "8", rx: "3" } });
+        svg.createSvg("path", { attr: { d: "M17 17H7m0 0 3-3m-3 3 3 3" } });
+      } else {
+        svg.createSvg("circle", { attr: { cx: "4.5", cy: "11", r: "1", fill: "currentColor" } });
+        svg.createSvg("rect", { attr: { x: "8", y: "4", width: "5", height: "8", rx: "2.5" } });
+        svg.createSvg("rect", { attr: { x: "15.5", y: "4", width: "5", height: "8", rx: "2.5" } });
+        svg.createSvg("path", { attr: { d: "M7 17h10m0 0-3-3m3 3-3 3" } });
+      }
+      this.registerDomEvent(btn, "click", () => {
+        const defaultDec = this.callbacks.getDefaultDecimals();
+        this.store.updateRangeStyle((s) => {
+          const base = s?.format ?? { type: "number", decimals: defaultDec };
+          const cur = base.decimals ?? defaultDec;
+          const next = delta < 0 ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
+          return { ...(s ?? {}), format: { ...base, decimals: next } };
+        });
+        this.grid.focus();
+      });
+    };
+    addDecimalBtn(-1, t("fmt.decDec"));
+    addDecimalBtn(1, t("fmt.incDec"));
+
     // 3-state wrap/overflow cycle button
     this.overflowBtn = formatGroup.createEl("button", {
       cls: "clickable-icon os-tb-btn",
