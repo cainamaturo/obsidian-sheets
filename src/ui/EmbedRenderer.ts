@@ -21,6 +21,7 @@ import {
   getSheetByName,
   getSheetUsedBounds,
 } from "../model/document";
+import { parseSheetMerges } from "../model/merges";
 import { parseWorkbookJson } from "../model/schema";
 import { isCellError, type CellRange, type SheetData } from "../model/types";
 import { renderCellDisplayContent } from "./cellContent";
@@ -181,11 +182,27 @@ async function renderSheetEmbedInto(
   const theadEl = hasHeader ? tableEl.createEl("thead") : null;
   const tbodyEl = tableEl.createEl("tbody");
 
+  const merges = parseSheetMerges(sheet);
+  const anchorMap = new Map<string, CellRange>();
+  const coveredSet = new Set<string>();
+  for (const m of merges) {
+    anchorMap.set(`${m.start.row},${m.start.col}`, m);
+    for (let mr = m.start.row; mr <= m.end.row; mr++) {
+      for (let mc = m.start.col; mc <= m.end.col; mc++) {
+        if (mr === m.start.row && mc === m.start.col) continue;
+        coveredSet.add(`${mr},${mc}`);
+      }
+    }
+  }
+
   for (let r = startRow; r <= endRow; r++) {
     const isHeaderRow = hasHeader && r === startRow;
     const rowEl = (isHeaderRow && theadEl ? theadEl : tbodyEl).createEl("tr");
 
     for (let c = startCol; c <= endCol; c++) {
+      const key = `${r},${c}`;
+      if (coveredSet.has(key)) continue;
+
       const cell = getCell(sheet, r, c);
       const colMeta = getColumnMeta(sheet, c);
       const val = engine.getValue(sheet, r, c);
@@ -197,6 +214,13 @@ async function renderSheetEmbedInto(
       const td = rowEl.createEl(cellTag, {
         cls: `os-embed-cell os-align-${align}`,
       });
+      const merge = anchorMap.get(key);
+      if (merge) {
+        const colSpan = Math.min(merge.end.col, endCol) - c + 1;
+        const rowSpan = Math.min(merge.end.row, endRow) - r + 1;
+        if (colSpan > 1) td.setAttribute("colspan", String(colSpan));
+        if (rowSpan > 1) td.setAttribute("rowspan", String(rowSpan));
+      }
       if (typeof val === "number") td.addClass("os-numeric");
       if (isCellError(val)) td.addClass("os-cell-error");
       applyCellVisualStyles(td, cell?.s);

@@ -131,6 +131,8 @@ export interface SheetData {
   frozenCols?: number;
   columns?: Record<string, ColumnMeta>;
   rows?: Record<string, RowMeta>;
+  /** Optional merged cell ranges in canonical A1:B2 notation (omitted when empty). */
+  merges?: string[];
   cells: Record<string, CellData>;
 }
 

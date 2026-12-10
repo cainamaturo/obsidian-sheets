@@ -13,7 +13,7 @@ import {
   type ColorValue,
   type SemanticColor,
 } from "../model/types";
-import type { BorderPreset, WorkbookStore } from "../state/store";
+import type { BorderPreset, MergeMode, WorkbookStore } from "../state/store";
 import { fontFamilyToCss } from "./cellStyles";
 
 export const SEMANTIC_COLOR_KEYS: Record<SemanticColor, TranslationKey> = {
@@ -312,6 +312,43 @@ export function buildBorderPickerContent(
       // Keep border popover open so user can click a placement preset next
     },
   });
+}
+
+export function buildMergeMenuContent(
+  panelEl: HTMLElement,
+  opts: {
+    canMergeAll: boolean;
+    canMergeH: boolean;
+    canMergeV: boolean;
+    canUnmerge: boolean;
+    onMerge: (mode: MergeMode) => void;
+    onUnmerge: () => void;
+    close: () => void;
+  },
+): void {
+  const addItem = (
+    label: string,
+    enabled: boolean,
+    onClick: () => void,
+  ): void => {
+    const btn = panelEl.createEl("button", {
+      cls: "os-pop-item",
+      text: label,
+      attr: { type: "button", role: "menuitem" },
+    });
+    btn.disabled = !enabled;
+    btn.addEventListener("click", () => {
+      if (!enabled) return;
+      onClick();
+      opts.close();
+    });
+  };
+
+  addItem(t("tb.mergeAll"), opts.canMergeAll, () => opts.onMerge("all"));
+  addItem(t("tb.mergeH"), opts.canMergeH, () => opts.onMerge("horizontal"));
+  addItem(t("tb.mergeV"), opts.canMergeV, () => opts.onMerge("vertical"));
+  panelEl.createDiv({ cls: "os-pop-divider" });
+  addItem(t("tb.unmerge"), opts.canUnmerge, () => opts.onUnmerge());
 }
 
 export const FONT_SIZE_PRESETS = [10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36];

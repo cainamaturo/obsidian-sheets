@@ -25,6 +25,7 @@ import {
   getSheetContentBounds,
   getSheetUsedBounds,
 } from "../model/document";
+import { parseSheetMerges } from "../model/merges";
 import {
   isCellError,
   type CellCoord,
@@ -448,7 +449,9 @@ export class VirtualGrid extends Component {
 
   startEdit(coord?: CellCoord, overrideText?: string): void {
     if (this.isReadOnly()) return;
-    const target = coord ?? this.store.getActiveCell();
+    const rawTarget = coord ?? this.store.getActiveCell();
+    const merged = this.store.getMergeAt(rawTarget.row, rawTarget.col);
+    const target = merged ? { ...merged.start } : rawTarget;
     this.store.setSelection(target);
     this.scrollCellIntoView(target);
 
@@ -528,10 +531,16 @@ export class VirtualGrid extends Component {
     const rowHdrW = this.getRowHeaderWidth();
     const colHdrH = this.getColHeaderHeight();
 
-    const x = this.getColLeft(coord.col);
-    const w = this.getColWidth(coord.col);
-    const y = this.getRowTop(coord.row);
-    const h = this.getRowHeight(coord.row);
+    const merged = this.store.getMergeAt(coord.row, coord.col);
+    const r0 = merged ? merged.start.row : coord.row;
+    const r1 = merged ? merged.end.row : coord.row;
+    const c0 = merged ? merged.start.col : coord.col;
+    const c1 = merged ? merged.end.col : coord.col;
+
+    const x = this.getColLeft(c0);
+    const w = this.getColLeft(c1) + this.getColWidth(c1) - x;
+    const y = this.getRowTop(r0);
+    const h = this.getRowTop(r1) + this.getRowHeight(r1) - y;
 
     const frozenW = frozenCols > 0 ? this.getColLeft(frozenCols) : 0;
     const frozenH = frozenRows > 0 ? this.getRowTop(frozenRows) : 0;
@@ -1808,9 +1817,20 @@ export class VirtualGrid extends Component {
       this.scrollCellIntoView(target);
     } else {
       const cur = this.store.getActiveCell();
+      const curMerge = this.store.getMergeAt(cur.row, cur.col);
+      const baseRow = curMerge
+        ? dr > 0
+          ? curMerge.end.row
+          : curMerge.start.row
+        : cur.row;
+      const baseCol = curMerge
+        ? dc > 0
+          ? curMerge.end.col
+          : curMerge.start.col
+        : cur.col;
       const target = {
-        row: clamp(cur.row + dr, 0, sheet.rowCount - 1),
-        col: clamp(cur.col + dc, 0, sheet.colCount - 1),
+        row: clamp(baseRow + dr, 0, sheet.rowCount - 1),
+        col: clamp(baseCol + dc, 0, sheet.colCount - 1),
       };
       this.store.setSelection(target);
       this.scrollCellIntoView(target);
@@ -2172,10 +2192,48 @@ export class VirtualGrid extends Component {
     colHdrH: number,
     forceContent: boolean,
   ): void {
+    const merges = parseSheetMerges(sheet);
+    const anchorMap = new Map<string, CellRange>();
+    const coveredSet = new Set<string>();
+    const extraAnchors: Array<{ r: number; c: number }> = [];
+    const visRowSet = new Set(visibleRows);
+    const visColSet = new Set(visibleCols);
+    const minVisR = visibleRows.length > 0 ? visibleRows[0]! : 0;
+    const maxVisR = visibleRows.length > 0 ? visibleRows[visibleRows.length - 1]! : -1;
+    const minVisC = visibleCols.length > 0 ? visibleCols[0]! : 0;
+    const maxVisC = visibleCols.length > 0 ? visibleCols[visibleCols.length - 1]! : -1;
+
+    for (const m of merges) {
+      anchorMap.set(`${m.start.row},${m.start.col}`, m);
+      const intersectsVis =
+        (m.end.row >= minVisR && m.start.row <= maxVisR && m.end.col >= minVisC && m.start.col <= maxVisC) ||
+        m.start.row < frozenRows ||
+        m.start.col < frozenCols;
+      if (!intersectsVis) continue;
+      for (let mr = m.start.row; mr <= m.end.row; mr++) {
+        for (let mc = m.start.col; mc <= m.end.col; mc++) {
+          if (mr === m.start.row && mc === m.start.col) continue;
+          coveredSet.add(`${mr},${mc}`);
+        }
+      }
+      if (!visRowSet.has(m.start.row) || !visColSet.has(m.start.col)) {
+        extraAnchors.push({ r: m.start.row, c: m.start.col });
+      }
+    }
+
+    const toRender: Array<{ r: number; c: number }> = [...extraAnchors];
     const keep = new Set<string>();
+    for (const item of extraAnchors) {
+      keep.add(`${item.r},${item.c}`);
+    }
     for (const r of visibleRows) {
       for (const c of visibleCols) {
-        keep.add(`${r},${c}`);
+        const key = `${r},${c}`;
+        if (coveredSet.has(key)) continue;
+        if (!keep.has(key)) {
+          keep.add(key);
+          toRender.push({ r, c });
+        }
       }
     }
 
@@ -2189,59 +2247,66 @@ export class VirtualGrid extends Component {
     const fmtOpts = this.callbacks.getFormatOptions();
     const sourcePath = this.callbacks.getSourcePath();
 
-    for (const r of visibleRows) {
+    for (const { r, c } of toRender) {
+      const key = `${r},${c}`;
+      const merge = anchorMap.get(key);
+      const endR = merge ? merge.end.row : r;
+      const endC = merge ? merge.end.col : c;
+
       const isFrozenRow = r < frozenRows;
-      const isFrozenRowEdge = frozenRows > 0 && r === frozenRows - 1;
+      const isFrozenRowEdge = frozenRows > 0 && endR === frozenRows - 1;
+      const isFrozenCol = c < frozenCols;
+      const isFrozenColEdge = frozenCols > 0 && endC === frozenCols - 1;
+
       const y = colHdrH + this.getRowTop(r);
-      const h = this.getRowHeight(r);
+      const h = merge
+        ? this.getRowTop(endR) + this.getRowHeight(endR) - this.getRowTop(r)
+        : this.getRowHeight(r);
+      const x = rowHdrW + this.getColLeft(c);
+      const w = merge
+        ? this.getColLeft(endC) + this.getColWidth(endC) - this.getColLeft(c)
+        : this.getColWidth(c);
+      const parent =
+        isFrozenRow && isFrozenCol
+          ? this.frozenCornerLayerEl
+          : isFrozenRow
+            ? this.frozenRowsLayerEl
+            : isFrozenCol
+              ? this.frozenColsLayerEl
+              : this.cellsLayerEl;
 
-      for (const c of visibleCols) {
-        const key = `${r},${c}`;
-        const isFrozenCol = c < frozenCols;
-        const isFrozenColEdge = frozenCols > 0 && c === frozenCols - 1;
-        const x = rowHdrW + this.getColLeft(c);
-        const w = this.getColWidth(c);
-        const parent =
-          isFrozenRow && isFrozenCol
-            ? this.frozenCornerLayerEl
-            : isFrozenRow
-              ? this.frozenRowsLayerEl
-              : isFrozenCol
-                ? this.frozenColsLayerEl
-                : this.cellsLayerEl;
-
-        let el = this.renderedCells.get(key);
-        const isNew = !el;
-        if (!el) {
-          el = parent.createDiv({
-            cls: "os-cell",
-            attr: {
-              role: "gridcell",
-              "data-row": String(r),
-              "data-col": String(c),
-            },
-          });
-          this.renderedCells.set(key, el);
-        } else if (el.parentElement !== parent) {
-          parent.appendChild(el);
-        }
-
-        el.toggleClass("os-is-frozen-row", isFrozenRow);
-        el.toggleClass("os-is-frozen-col", isFrozenCol);
-        el.toggleClass("os-frozen-row-edge", isFrozenRowEdge);
-        el.toggleClass("os-frozen-col-edge", isFrozenColEdge);
-        el.toggleClass("os-row-odd", r % 2 === 1);
-
-        el.setCssProps({
-          "--os-x": `${x}px`,
-          "--os-y": `${y}px`,
-          "--os-w": `${w}px`,
-          "--os-h": `${h}px`,
+      let el = this.renderedCells.get(key);
+      const isNew = !el;
+      if (!el) {
+        el = parent.createDiv({
+          cls: "os-cell",
+          attr: {
+            role: "gridcell",
+            "data-row": String(r),
+            "data-col": String(c),
+          },
         });
+        this.renderedCells.set(key, el);
+      } else if (el.parentElement !== parent) {
+        parent.appendChild(el);
+      }
 
-        if (isNew || forceContent) {
-          this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath);
-        }
+      el.toggleClass("os-is-frozen-row", isFrozenRow);
+      el.toggleClass("os-is-frozen-col", isFrozenCol);
+      el.toggleClass("os-frozen-row-edge", isFrozenRowEdge);
+      el.toggleClass("os-frozen-col-edge", isFrozenColEdge);
+      el.toggleClass("os-row-odd", r % 2 === 1);
+      el.toggleClass("os-cell-merged", Boolean(merge));
+
+      el.setCssProps({
+        "--os-x": `${x}px`,
+        "--os-y": `${y}px`,
+        "--os-w": `${w}px`,
+        "--os-h": `${h}px`,
+      });
+
+      if (isNew || forceContent) {
+        this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath, merge);
       }
     }
   }
@@ -2250,12 +2315,15 @@ export class VirtualGrid extends Component {
     const sheet = this.store.getActiveSheet();
     const fmtOpts = this.callbacks.getFormatOptions();
     const sourcePath = this.callbacks.getSourcePath();
+    const merges = parseSheetMerges(sheet);
+    const anchorMap = new Map<string, CellRange>();
+    for (const m of merges) anchorMap.set(`${m.start.row},${m.start.col}`, m);
 
     for (const [key, el] of this.renderedCells) {
       const comma = key.indexOf(",");
       const r = Number.parseInt(key.slice(0, comma), 10);
       const c = Number.parseInt(key.slice(comma + 1), 10);
-      this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath);
+      this.paintCellContent(el, sheet, r, c, fmtOpts, sourcePath, anchorMap.get(key));
     }
   }
 
@@ -2266,6 +2334,7 @@ export class VirtualGrid extends Component {
     c: number,
     fmtOpts: FormatOptions,
     sourcePath: string,
+    merge?: CellRange,
   ): void {
     const cell = this.store.getCellData(r, c, sheet);
     const colMeta = getColumnMeta(sheet, c);
@@ -2278,11 +2347,14 @@ export class VirtualGrid extends Component {
     el.className = "os-cell";
     const frozenRows = sheet.frozenRows ?? 0;
     const frozenCols = sheet.frozenCols ?? 0;
+    const endR = merge ? merge.end.row : r;
+    const endC = merge ? merge.end.col : c;
     if (r < frozenRows) el.addClass("os-is-frozen-row");
     if (c < frozenCols) el.addClass("os-is-frozen-col");
-    if (frozenRows > 0 && r === frozenRows - 1) el.addClass("os-frozen-row-edge");
-    if (frozenCols > 0 && c === frozenCols - 1) el.addClass("os-frozen-col-edge");
+    if (frozenRows > 0 && endR === frozenRows - 1) el.addClass("os-frozen-row-edge");
+    if (frozenCols > 0 && endC === frozenCols - 1) el.addClass("os-frozen-col-edge");
     if (r % 2 === 1) el.addClass("os-row-odd");
+    if (merge) el.addClass("os-cell-merged");
 
     el.addClass(`os-align-${align}`);
     if (typeof val === "number") el.addClass("os-numeric");
@@ -2304,12 +2376,13 @@ export class VirtualGrid extends Component {
       el.addClass("os-clip");
     } else if (display && align === "left") {
       // Allow visual spill only when immediate right neighbor is empty
+      const nextCol = endC + 1;
       const rightVal =
-        c + 1 < sheet.colCount
-          ? this.store.getEvaluatedValue(r, c + 1, sheet)
+        nextCol < sheet.colCount
+          ? this.store.getEvaluatedValue(r, nextCol, sheet)
           : "__edge__";
       const rightCell =
-        c + 1 < sheet.colCount ? this.store.getCellData(r, c + 1, sheet) : undefined;
+        nextCol < sheet.colCount ? this.store.getCellData(r, nextCol, sheet) : undefined;
       if (rightVal === null && !rightCell?.f && !rightCell?.v) {
         el.addClass("os-overflow-spill");
       }
@@ -2343,11 +2416,16 @@ export class VirtualGrid extends Component {
     const sel = this.store.getSelection();
     const rowHdrW = this.getRowHeaderWidth();
     const colHdrH = this.getColHeaderHeight();
+    const activeMerge = this.store.getMergeAt(active.row, active.col);
+    const ar0 = activeMerge ? activeMerge.start.row : active.row;
+    const ar1 = activeMerge ? activeMerge.end.row : active.row;
+    const ac0 = activeMerge ? activeMerge.start.col : active.col;
+    const ac1 = activeMerge ? activeMerge.end.col : active.col;
 
-    const ax = rowHdrW + this.getColLeft(active.col);
-    const ay = colHdrH + this.getRowTop(active.row);
-    const aw = this.getColWidth(active.col);
-    const ah = this.getRowHeight(active.row);
+    const ax = rowHdrW + this.getColLeft(ac0);
+    const ay = colHdrH + this.getRowTop(ar0);
+    const aw = this.getColLeft(ac1) + this.getColWidth(ac1) - this.getColLeft(ac0);
+    const ah = this.getRowTop(ar1) + this.getRowHeight(ar1) - this.getRowTop(ar0);
 
     this.activeBoxEl.setCssProps({
       "--os-x": `${ax}px`,
@@ -2356,8 +2434,15 @@ export class VirtualGrid extends Component {
       "--os-h": `${ah}px`,
     });
 
+    const matchesSingleMerge =
+      activeMerge !== undefined &&
+      sel.start.row === activeMerge.start.row &&
+      sel.end.row === activeMerge.end.row &&
+      sel.start.col === activeMerge.start.col &&
+      sel.end.col === activeMerge.end.col;
     const isMulti =
-      sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+      !matchesSingleMerge &&
+      (sel.start.row !== sel.end.row || sel.start.col !== sel.end.col);
     this.selectionEl.toggleClass("os-hidden", !isMulti);
     if (isMulti) {
       const sx = rowHdrW + this.getColLeft(sel.start.col);
@@ -2407,10 +2492,16 @@ export class VirtualGrid extends Component {
   }
 
   private positionEditor(coord: CellCoord): void {
-    const x = this.getRowHeaderWidth() + this.getColLeft(coord.col);
-    const y = this.getColHeaderHeight() + this.getRowTop(coord.row);
-    const w = Math.max(this.getColWidth(coord.col), 100);
-    const h = this.getRowHeight(coord.row);
+    const merge = this.store.getMergeAt(coord.row, coord.col);
+    const r0 = merge ? merge.start.row : coord.row;
+    const r1 = merge ? merge.end.row : coord.row;
+    const c0 = merge ? merge.start.col : coord.col;
+    const c1 = merge ? merge.end.col : coord.col;
+    const x = this.getRowHeaderWidth() + this.getColLeft(c0);
+    const y = this.getColHeaderHeight() + this.getRowTop(r0);
+    const spanW = this.getColLeft(c1) + this.getColWidth(c1) - this.getColLeft(c0);
+    const w = Math.max(spanW, 100);
+    const h = this.getRowTop(r1) + this.getRowHeight(r1) - this.getRowTop(r0);
 
     this.editorEl.setCssProps({
       "--os-x": `${x}px`,

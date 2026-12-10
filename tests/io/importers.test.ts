@@ -32,6 +32,8 @@ function makeSampleWorkbook(): WorkbookData {
   setCell(s1, 2, 1, { v: 350.5 });
   setCell(s1, 3, 0, { v: "Total", s: { bold: true } });
   setCell(s1, 3, 1, { f: "=SUM(B2:B3)", s: { bold: true } });
+  s1.merges = ["A5:B5"];
+  setCell(s1, 4, 0, { v: "Merged note" });
 
   const s2 = createEmptySheet("Summary", { rowCount: 4, colCount: 2 });
   setCell(s2, 0, 0, { v: "Metric" });
@@ -74,6 +76,7 @@ describe("multi-format experimental spreadsheet importer", () => {
     expect(getCell(withFormulas.sheets[0]!, 1, 1)?.v).toBe(1200);
     expect(getCell(withFormulas.sheets[0]!, 3, 1)?.f).toBe("=SUM(B2:B3)");
     expect(getCell(withFormulas.sheets[0]!, 0, 0)?.s?.bold).toBe(true);
+    expect(withFormulas.sheets[0]?.merges).toEqual(["A5:B5"]);
 
     // Import cached values only + pick second sheet only
     const valuesOnly = importSpreadsheetFile("Budget.xlsx", xlsxBytes, {
@@ -123,6 +126,7 @@ describe("multi-format experimental spreadsheet importer", () => {
     expect(odsRes.sheets[0]?.name).toBe("Expenses");
     expect(getCell(odsRes.sheets[0]!, 1, 1)?.v).toBe(1200);
     expect(getCell(odsRes.sheets[1]!, 1, 1)?.v).toBe(1550.5);
+    expect(odsRes.sheets[0]?.merges).toEqual(["A5:B5"]);
 
     const odtBytes = sheetToOdt(wb.sheets[0]!, getVal, { locale: "en-US" });
     const odtRes = importSpreadsheetFile("Report.odt", odtBytes, { decimalSep: "." });

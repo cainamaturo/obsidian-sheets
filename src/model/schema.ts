@@ -1,4 +1,11 @@
-import { addressToCoord, coordToAddress, MAX_COLS, MAX_ROWS } from "./address";
+import {
+  addressToCoord,
+  coordToAddress,
+  MAX_COLS,
+  MAX_ROWS,
+  parseRangeAddress,
+} from "./address";
+import { serializeSheetMerges } from "./merges";
 import {
   cleanCellData,
   cleanCellFormat,
@@ -266,6 +273,19 @@ function validateSheet(
         sheet.colCount = Math.min(MAX_COLS, coord.col + 1);
       }
     }
+  }
+
+  if (Array.isArray(raw.merges)) {
+    const parsedMerges = [];
+    for (const entry of raw.merges) {
+      if (typeof entry !== "string") continue;
+      const r = parseRangeAddress(entry);
+      if (!r) continue;
+      if (r.end.row >= sheet.rowCount || r.end.col >= sheet.colCount) continue;
+      parsedMerges.push(r);
+    }
+    const cleanMerges = serializeSheetMerges(parsedMerges);
+    if (cleanMerges) sheet.merges = cleanMerges;
   }
 
   return { ok: true, sheet };

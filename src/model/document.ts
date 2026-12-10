@@ -5,6 +5,7 @@ import {
   MAX_COLS,
   MAX_ROWS,
 } from "./address";
+import { parseSheetMerges, serializeSheetMerges } from "./merges";
 import {
   BORDER_STYLES,
   CELL_VALIGNS,
@@ -417,6 +418,11 @@ export function serializeWorkbook(wb: WorkbookData): string {
         if (meta) sortedRows[k] = meta;
       }
       out.rows = sortedRows;
+    }
+
+    const sortedMerges = serializeSheetMerges(parseSheetMerges(sheet));
+    if (sortedMerges) {
+      out.merges = sortedMerges;
     }
 
     const sortedCells: Record<string, CellData> = {};

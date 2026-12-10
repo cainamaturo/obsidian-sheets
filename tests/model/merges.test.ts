@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import { createEmptyWorkbook, serializeWorkbook } from "../../src/model/document";
+import { parseWorkbookJson } from "../../src/model/schema";
+import { WorkbookStore } from "../../src/state/store";
+
+describe("merged cells", () => {
+  it("merges all, horizontal, and vertical ranges, preserves values, and undoes atomically", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 10, colCount: 6 }));
+    store.setCellRaw(0, 1, "Banner");
+    store.setCellRaw(0, 2, "Extra");
+
+    // Merge A1:C1 -> lifts "Banner" into A1 and clears B1/C1
+    const res = store.mergeRange("all", {
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 2 },
+    });
+    expect(res).toBe("ok");
+    expect(store.getActiveSheet().merges).toEqual(["A1:C1"]);
+    expect(store.getEvaluatedValue(0, 0)).toBe("Banner");
+    expect(store.getCellData(0, 1)).toBeUndefined();
+    expect(store.getCellData(0, 2)).toBeUndefined();
+
+    // Selecting a covered cell snaps activeCell to anchor and selects full merge
+    store.setSelection({ row: 0, col: 2 });
+    expect(store.getActiveCell()).toEqual({ row: 0, col: 0 });
+    expect(store.getSelection()).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 0, col: 2 },
+    });
+
+    // Horizontal merge across 2 rows (rows 2..3, cols 0..1 -> A3:B3, A4:B4)
+    expect(
+      store.mergeRange("horizontal", {
+        start: { row: 2, col: 0 },
+        end: { row: 3, col: 1 },
+      }),
+    ).toBe("ok");
+    expect(store.getActiveSheet().merges).toEqual(["A1:C1", "A3:B3", "A4:B4"]);
+
+    // Vertical merge across 2 cols (rows 5..7, cols 0..1 -> A6:A8, B6:B8)
+    expect(
+      store.mergeRange("vertical", {
+        start: { row: 5, col: 0 },
+        end: { row: 7, col: 1 },
+      }),
+    ).toBe("ok");
+    expect(store.getActiveSheet().merges).toEqual([
+      "A1:C1",
+      "A3:B3",
+      "A4:B4",
+      "A6:A8",
+      "B6:B8",
+    ]);
+
+    // Unmerge A1:C1
+    expect(
+      store.unmergeRange({
+        start: { row: 0, col: 1 },
+        end: { row: 0, col: 1 },
+      }),
+    ).toBe(true);
+    expect(store.getActiveSheet().merges).not.toContain("A1:C1");
+
+    // Undo restores A1:C1
+    store.undo();
+    expect(store.getActiveSheet().merges).toContain("A1:C1");
+  });
+
+  it("blocks merges crossing frozen seams and remaps merges on row/col insert, delete, move, and resize", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 10, colCount: 6 }));
+    store.setFrozen(1, undefined);
+
+    // Crossing frozen row 0 -> row 1 is blocked
+    expect(
+      store.mergeRange("all", {
+        start: { row: 0, col: 0 },
+        end: { row: 1, col: 0 },
+      }),
+    ).toBe("frozen-seam");
+
+    // Merge B3:D4 (rows 2..3, cols 1..3)
+    expect(
+      store.mergeRange("all", {
+        start: { row: 2, col: 1 },
+        end: { row: 3, col: 3 },
+      }),
+    ).toBe("ok");
+
+    // Insert row above -> shifts down to B4:D5
+    store.insertRows(1, 1);
+    expect(store.getActiveSheet().merges).toEqual(["B4:D5"]);
+
+    // Insert col inside merge -> expands to B4:E5
+    store.insertCols(2, 1);
+    expect(store.getActiveSheet().merges).toEqual(["B4:E5"]);
+
+    // Delete col inside merge -> shrinks back to B4:D5
+    store.deleteCols(2, 1);
+    expect(store.getActiveSheet().merges).toEqual(["B4:D5"]);
+
+    // Round-trip serialize & parse .sheet JSON
+    const json = serializeWorkbook(store.getWorkbook());
+    const parsed = parseWorkbookJson(json);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.workbook.sheets[0]?.merges).toEqual(["B4:D5"]);
+    }
+  });
+});

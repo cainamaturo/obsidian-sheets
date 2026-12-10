@@ -9,7 +9,7 @@ A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like 
 - **Rich styling & layout:**
   - Toggle popovers for text color and cell fill with Obsidian semantic swatches, active indicator bars, recent colors, and custom hex/color wheel.
   - Cell borders popover with 10 placement presets (all, inner, horizontal, vertical, outer, individual sides, clear), 5 line styles (thin, medium, dashed, dotted, double), and border color.
-  - Font size picker, bold/italic/strikethrough, horizontal & vertical alignment (`top` / `middle` / `bottom`), and 3-state text wrapping (`overflow` → `wrap` → `clip`).
+  - Font size picker, bold/italic/strikethrough, horizontal & vertical alignment (`top` / `middle` / `bottom`), **merge/unmerge cells** (all, horizontal, vertical — preserved in `.sheet`, embeds, HTML, `.xlsx`, and `.ods`), and 3-state text wrapping (`overflow` → `wrap` → `clip`).
   - Quick `+` buttons, animated drag-and-drop reordering for rows and columns (with automatic formula reference updates), and desktop outer-edge/corner drag handles to add or trim rows and columns without deleting content.
   - **Reading / Editing view toggle** in the view header (matching Obsidian Markdown notes) for distraction-free viewing without gridlines or editing chrome, plus **spreadsheet-only zoom** (`50%`–`200%`) via toolbar `- / 100% / +`, `Ctrl/Cmd + +/-/0`, or `Ctrl + scroll` (when Obsidian's *Quick font size adjustment* is enabled).
   - Granular **Interface elements** toggles in Settings (show/hide toolbar, formula bar, sheet tabs, selection summary, gridlines, column/row headers, quick add buttons, mobile bar).

@@ -1,4 +1,4 @@
-import { Component, Menu, setIcon } from "obsidian";
+import { Component, Menu, Notice, setIcon } from "obsidian";
 import { getLocalizedFunctionName } from "../i18n/formulaAliases";
 import { getActiveLocale, t } from "../i18n/index";
 import { getLocaleMeta } from "../i18n/localeMeta";
@@ -230,6 +230,30 @@ export class MobileBar extends Component {
             this.store.updateRangeStyle((cur) => ({ ...(cur ?? {}), vAlign: va.val })),
           ),
       );
+    }
+    const sel = this.store.getSelection();
+    const isMulti = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+    const hasMerge = this.store.hasMergeInRange();
+    if (isMulti || hasMerge) {
+      menu.addSeparator();
+      if (isMulti) {
+        menu.addItem((item) =>
+          item
+            .setTitle(t("tb.mergeAll"))
+            .onClick(() => {
+              if (this.store.mergeRange("all") === "frozen-seam") {
+                new Notice(t("ntc.mergeFrozen"));
+              }
+            }),
+        );
+      }
+      if (hasMerge) {
+        menu.addItem((item) =>
+          item
+            .setTitle(t("tb.unmerge"))
+            .onClick(() => this.store.unmergeRange()),
+        );
+      }
     }
     /* Font family selection (deferred — uncomment to re-enable on mobile)
     menu.addSeparator();

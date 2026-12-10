@@ -1,4 +1,4 @@
-import { App, Menu, Modal, Setting } from "obsidian";
+import { App, Menu, Modal, Notice, Setting } from "obsidian";
 import { getLocalizedFunctionName } from "../i18n/formulaAliases";
 import { getActiveLocale, t, type TranslationKey } from "../i18n/index";
 import { colIndexToLabel, coordToAddress } from "../model/address";
@@ -121,6 +121,31 @@ export function openCellContextMenu(
       .setIcon("remove-formatting")
       .onClick(() => store.updateRangeStyle(() => undefined)),
   );
+
+  const sel = store.getSelection();
+  const isMultiCell = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+  const hasMerge = store.hasMergeInRange();
+  if (isMultiCell || hasMerge) {
+    menu.addSeparator();
+    const addMerge = (mode: "all" | "horizontal" | "vertical", key: TranslationKey) =>
+      menu.addItem((item) =>
+        item.setTitle(t(key)).onClick(() => {
+          if (store.mergeRange(mode) === "frozen-seam") {
+            new Notice(t("ntc.mergeFrozen"));
+          }
+        }),
+      );
+    if (isMultiCell) {
+      addMerge("all", "tb.mergeAll");
+      if (sel.start.col !== sel.end.col) addMerge("horizontal", "tb.mergeH");
+      if (sel.start.row !== sel.end.row) addMerge("vertical", "tb.mergeV");
+    }
+    if (hasMerge) {
+      menu.addItem((item) =>
+        item.setTitle(t("tb.unmerge")).onClick(() => store.unmergeRange()),
+      );
+    }
+  }
 
   menu.showAtMouseEvent(evt);
 }

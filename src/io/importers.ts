@@ -1,9 +1,10 @@
 import { strFromU8, unzipSync } from "fflate";
 import { parseCellInput } from "../format/parser";
-import { addressToCoord, MAX_COLS, MAX_ROWS } from "../model/address";
+import { addressToCoord, MAX_COLS, MAX_ROWS, parseRangeAddress } from "../model/address";
 import { createEmptySheet, setCell, setColumnMeta } from "../model/document";
+import { serializeSheetMerges } from "../model/merges";
 import { convertLegacyFortuneSheet, parseWorkbookJson } from "../model/schema";
-import type { CellData, CellStyle, SheetData } from "../model/types";
+import type { CellData, CellRange, CellStyle, SheetData } from "../model/types";
 import { parseCsv } from "./csv";
 import { markdownToSheet } from "./markdown";
 
@@ -679,6 +680,21 @@ function parseXlsxWorksheet(
     if (coord.col > maxCol) maxCol = coord.col;
   }
 
+  // Merged cells: <mergeCell ref="A1:C1"/>
+  const parsedMerges: CellRange[] = [];
+  const mergeRe = /<mergeCell\b([^>]*)\/?>/gi;
+  while ((m = mergeRe.exec(xml)) !== null) {
+    const ref = readAttr(m[1] ?? "", "ref");
+    const r = ref ? parseRangeAddress(ref) : null;
+    if (r && r.end.row < MAX_ROWS && r.end.col < MAX_COLS) {
+      parsedMerges.push(r);
+      if (r.end.row > maxRow) maxRow = r.end.row;
+      if (r.end.col > maxCol) maxCol = r.end.col;
+    }
+  }
+  const cleanMerges = serializeSheetMerges(parsedMerges);
+  if (cleanMerges) sheet.merges = cleanMerges;
+
   sheet.rowCount = Math.min(MAX_ROWS, Math.max(10, maxRow + 3));
   sheet.colCount = Math.min(MAX_COLS, Math.max(5, maxCol + 1));
   return sheet;
@@ -740,6 +756,7 @@ function parseOdf(
     let rowIdx = 0;
     let maxRow = 0;
     let maxCol = 0;
+    const odfMerges: CellRange[] = [];
 
     while ((rm = rowRe.exec(tBody)) !== null && rowIdx < MAX_ROWS) {
       const rAttrs = rm[1] ?? "";
@@ -777,6 +794,24 @@ function parseOdf(
         const numVal = readAttr(cAttrs, "office:value");
         const dateVal = readAttr(cAttrs, "office:date-value");
         const boolVal = readAttr(cAttrs, "office:boolean-value");
+        const colSpan = Math.max(
+          1,
+          Number.parseInt(readAttr(cAttrs, "table:number-columns-spanned") || "1", 10),
+        );
+        const rowSpan = Math.max(
+          1,
+          Number.parseInt(readAttr(cAttrs, "table:number-rows-spanned") || "1", 10),
+        );
+        if (colSpan > 1 || rowSpan > 1) {
+          const endR = Math.min(MAX_ROWS - 1, rowIdx + rowSpan - 1);
+          const endC = Math.min(MAX_COLS - 1, colIdx + colSpan - 1);
+          odfMerges.push({
+            start: { row: rowIdx, col: colIdx },
+            end: { row: endR, col: endC },
+          });
+          if (endR > maxRow) maxRow = endR;
+          if (endC > maxCol) maxCol = endC;
+        }
 
         const pTexts: string[] = [];
         const pRe = /<text:p\b[^>]*>([\s\S]*?)<\/text:p>/gi;
@@ -876,6 +911,9 @@ function parseOdf(
       }
       rowIdx += cappedRowRepeat;
     }
+
+    const cleanOdfMerges = serializeSheetMerges(odfMerges);
+    if (cleanOdfMerges) sheet.merges = cleanOdfMerges;
 
     if (Object.keys(sheet.cells).length > 0 || format === "ods") {
       sheet.rowCount = Math.min(MAX_ROWS, Math.max(10, maxRow + 3));

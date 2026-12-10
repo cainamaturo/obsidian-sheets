@@ -950,6 +950,15 @@
   font-weight: var(--font-medium);
 }
 
+.os-popover button.os-pop-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.os-popover button.os-pop-item:disabled:hover {
+  background-color: transparent;
+}
+
 .os-pop-check {
   display: inline-flex;
   color: var(--interactive-accent);

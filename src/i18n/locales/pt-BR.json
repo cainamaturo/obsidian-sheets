@@ -107,6 +107,11 @@
   "tb.fg": "Cor do texto",
   "tb.bg": "Cor de preenchimento",
   "tb.borders": "Bordas",
+  "tb.merge": "Mesclar células",
+  "tb.mergeAll": "Mesclar tudo",
+  "tb.mergeH": "Mesclar horizontalmente",
+  "tb.mergeV": "Mesclar verticalmente",
+  "tb.unmerge": "Separar células",
   "tb.alignL": "Alinhar à esquerda",
   "tb.alignC": "Centralizar",
   "tb.alignR": "Alinhar à direita",
@@ -280,6 +285,7 @@
   "ntc.fxUpdated": "Taxas de câmbio atualizadas.",
   "ntc.fxErr": "Não foi possível atualizar as taxas de câmbio.",
   "ntc.fxDisabled": "As taxas de câmbio ao vivo estão desativadas nas configurações.",
+  "ntc.mergeFrozen": "Não é possível mesclar entre linhas ou colunas congeladas.",
   "view.readMode": "Modo de leitura",
   "view.editMode": "Modo de edição"
 }

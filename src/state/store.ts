@@ -45,6 +45,21 @@ import {
   uniqueSheetName,
 } from "../model/document";
 import {
+  clampMergesToGrid,
+  crossesFrozenSeam,
+  expandRangeForMerges,
+  findMergeAt,
+  parseSheetMerges,
+  rangesOverlap,
+  remapMergesOnDeleteCols,
+  remapMergesOnDeleteRows,
+  remapMergesOnInsertCols,
+  remapMergesOnInsertRows,
+  remapMergesOnMoveCols,
+  remapMergesOnMoveRows,
+  serializeSheetMerges,
+} from "../model/merges";
+import {
   isCellError,
   type BorderEdge,
   type BorderStyleKind,
@@ -72,6 +87,8 @@ export type BorderPreset =
   | "right"
   | "bottom"
   | "clear";
+
+export type MergeMode = "all" | "horizontal" | "vertical";
 
 export type StoreEventType =
   | "cells"
@@ -213,33 +230,73 @@ export class WorkbookStore {
     return String(cell.v);
   }
 
+  getMerges(sheet?: SheetData): CellRange[] {
+    return parseSheetMerges(sheet ?? this.getActiveSheet());
+  }
+
+  getMergeAt(row: number, col: number, sheet?: SheetData): CellRange | undefined {
+    return findMergeAt(parseSheetMerges(sheet ?? this.getActiveSheet()), row, col);
+  }
+
+  hasMergeInRange(range?: CellRange): boolean {
+    const sheet = this.getActiveSheet();
+    const norm = normalizeRange(range ?? this.selection);
+    return parseSheetMerges(sheet).some((m) => rangesOverlap(m, norm));
+  }
+
   setSelection(active: CellCoord, anchor?: CellCoord): void {
     const sheet = this.getActiveSheet();
     const clampedActive = {
       row: clamp(active.row, 0, sheet.rowCount - 1),
       col: clamp(active.col, 0, sheet.colCount - 1),
     };
-    const clampedAnchor = anchor
-      ? {
-          row: clamp(anchor.row, 0, sheet.rowCount - 1),
-          col: clamp(anchor.col, 0, sheet.colCount - 1),
-        }
-      : { ...clampedActive };
+    const merges = parseSheetMerges(sheet);
+    if (!anchor) {
+      const hit = findMergeAt(merges, clampedActive.row, clampedActive.col);
+      if (hit) {
+        this.activeCell = { ...hit.start };
+        this.selection = { start: { ...hit.start }, end: { ...hit.end } };
+      } else {
+        this.activeCell = clampedActive;
+        this.selection = { start: { ...clampedActive }, end: { ...clampedActive } };
+      }
+      this.emit({ type: "selection" });
+      return;
+    }
 
-    this.activeCell = clampedActive;
-    this.selection = { start: clampedAnchor, end: clampedActive };
+    const clampedAnchor = {
+      row: clamp(anchor.row, 0, sheet.rowCount - 1),
+      col: clamp(anchor.col, 0, sheet.colCount - 1),
+    };
+    const expanded = expandRangeForMerges(merges, {
+      start: clampedAnchor,
+      end: clampedActive,
+    });
+    const activeMerge = findMergeAt(merges, clampedActive.row, clampedActive.col);
+    this.activeCell = activeMerge ? { ...activeMerge.start } : clampedActive;
+    this.selection = expanded;
     this.emit({ type: "selection" });
   }
 
   extendSelectionTo(target: CellCoord): void {
     const sheet = this.getActiveSheet();
-    this.selection = {
-      start: { ...this.selection.start },
-      end: {
-        row: clamp(target.row, 0, sheet.rowCount - 1),
-        col: clamp(target.col, 0, sheet.colCount - 1),
-      },
+    const clampedTarget = {
+      row: clamp(target.row, 0, sheet.rowCount - 1),
+      col: clamp(target.col, 0, sheet.colCount - 1),
     };
+    const merges = parseSheetMerges(sheet);
+    if (merges.length === 0) {
+      this.selection = {
+        start: { ...this.selection.start },
+        end: clampedTarget,
+      };
+    } else {
+      const expanded = expandRangeForMerges(merges, {
+        start: this.activeCell,
+        end: clampedTarget,
+      });
+      this.selection = expanded;
+    }
     this.emit({ type: "selection" });
   }
 
@@ -815,6 +872,114 @@ export class WorkbookStore {
     );
   }
 
+  mergeRange(
+    mode: MergeMode = "all",
+    range?: CellRange,
+  ): "ok" | "noop" | "frozen-seam" {
+    const sheet = this.getActiveSheet();
+    const existing = parseSheetMerges(sheet);
+    const norm = expandRangeForMerges(existing, range ?? this.selection);
+
+    const newMerges: CellRange[] = [];
+    if (mode === "all") {
+      if (norm.start.row === norm.end.row && norm.start.col === norm.end.col) {
+        return "noop";
+      }
+      newMerges.push(norm);
+    } else if (mode === "horizontal") {
+      if (norm.start.col === norm.end.col) return "noop";
+      for (let r = norm.start.row; r <= norm.end.row; r++) {
+        newMerges.push({
+          start: { row: r, col: norm.start.col },
+          end: { row: r, col: norm.end.col },
+        });
+      }
+    } else {
+      if (norm.start.row === norm.end.row) return "noop";
+      for (let c = norm.start.col; c <= norm.end.col; c++) {
+        newMerges.push({
+          start: { row: norm.start.row, col: c },
+          end: { row: norm.end.row, col: c },
+        });
+      }
+    }
+
+    for (const m of newMerges) {
+      if (crossesFrozenSeam(m, sheet.frozenRows, sheet.frozenCols)) {
+        return "frozen-seam";
+      }
+    }
+
+    this.runStructuralMutation(() => {
+      const kept = existing.filter(
+        (m) => !newMerges.some((nm) => rangesOverlap(m, nm)),
+      );
+      for (const m of newMerges) {
+        // Keep top-left value/formula; if anchor is empty, lift first non-empty covered cell
+        let anchorCell = cloneCell(getCell(sheet, m.start.row, m.start.col));
+        for (let r = m.start.row; r <= m.end.row; r++) {
+          for (let c = m.start.col; c <= m.end.col; c++) {
+            if (r === m.start.row && c === m.start.col) continue;
+            const covered = getCell(sheet, r, c);
+            if (
+              (!anchorCell || (anchorCell.v === undefined && anchorCell.f === undefined)) &&
+              covered &&
+              (covered.v !== undefined || covered.f !== undefined)
+            ) {
+              anchorCell = cleanCellData({
+                v: covered.v,
+                f: covered.f,
+                s: anchorCell?.s ?? covered.s,
+              });
+            }
+            setCell(sheet, r, c, undefined);
+          }
+        }
+        setCell(sheet, m.start.row, m.start.col, anchorCell);
+        kept.push(m);
+      }
+
+      const serialized = serializeSheetMerges(kept);
+      if (serialized) sheet.merges = serialized;
+      else delete sheet.merges;
+
+      this.activeCell = { ...norm.start };
+      this.selection = { start: { ...norm.start }, end: { ...norm.end } };
+    });
+    return "ok";
+  }
+
+  unmergeRange(range?: CellRange): boolean {
+    const sheet = this.getActiveSheet();
+    const existing = parseSheetMerges(sheet);
+    if (existing.length === 0) return false;
+    const norm = normalizeRange(range ?? this.selection);
+    const kept = existing.filter((m) => !rangesOverlap(m, norm));
+    if (kept.length === existing.length) return false;
+
+    this.runStructuralMutation(() => {
+      const serialized = serializeSheetMerges(kept);
+      if (serialized) sheet.merges = serialized;
+      else delete sheet.merges;
+    });
+    return true;
+  }
+
+  private setSheetMerges(sheet: SheetData, merges: CellRange[]): void {
+    const ser = serializeSheetMerges(merges);
+    if (ser) sheet.merges = ser;
+    else delete sheet.merges;
+  }
+
+  private remapSheetMerges(
+    sheet: SheetData,
+    fn: (merges: CellRange[]) => CellRange[],
+  ): void {
+    if (sheet.merges && sheet.merges.length > 0) {
+      this.setSheetMerges(sheet, fn(parseSheetMerges(sheet)));
+    }
+  }
+
   setFrozen(frozenRows?: number, frozenCols?: number): void {
     const sheet = this.getActiveSheet();
     this.runStructuralMutation(
@@ -827,6 +992,9 @@ export class WorkbookStore {
           if (frozenCols <= 0) delete sheet.frozenCols;
           else sheet.frozenCols = Math.min(frozenCols, sheet.colCount - 1);
         }
+        this.remapSheetMerges(sheet, (ms) =>
+          ms.filter((m) => !crossesFrozenSeam(m, sheet.frozenRows, sheet.frozenCols)),
+        );
       },
       "structure",
       true,
@@ -863,6 +1031,8 @@ export class WorkbookStore {
       if (sheet.frozenRows && insertAt < sheet.frozenRows) {
         sheet.frozenRows += count;
       }
+
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnInsertRows(ms, insertAt, count));
 
       this.rewriteAllWorkbookFormulas({
         kind: "insert-rows",
@@ -910,6 +1080,8 @@ export class WorkbookStore {
         if (sheet.frozenRows <= 0) delete sheet.frozenRows;
       }
 
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnDeleteRows(ms, delAt, actualCount));
+
       this.rewriteAllWorkbookFormulas({
         kind: "delete-rows",
         sheetName: sheet.name,
@@ -950,6 +1122,8 @@ export class WorkbookStore {
       if (sheet.frozenCols && insertAt < sheet.frozenCols) {
         sheet.frozenCols += count;
       }
+
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnInsertCols(ms, insertAt, count));
 
       this.rewriteAllWorkbookFormulas({
         kind: "insert-cols",
@@ -996,6 +1170,8 @@ export class WorkbookStore {
         sheet.frozenCols = Math.min(sheet.frozenCols, sheet.colCount - 1);
         if (sheet.frozenCols <= 0) delete sheet.frozenCols;
       }
+
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnDeleteCols(ms, delAt, actualCount));
 
       this.rewriteAllWorkbookFormulas({
         kind: "delete-cols",
@@ -1050,6 +1226,7 @@ export class WorkbookStore {
         sheet.frozenCols = Math.min(sheet.frozenCols, targetCols - 1);
         if (sheet.frozenCols <= 0) delete sheet.frozenCols;
       }
+      this.remapSheetMerges(sheet, (ms) => clampMergesToGrid(ms, targetRows, targetCols));
       this.clampSelection();
     });
   }
@@ -1081,6 +1258,8 @@ export class WorkbookStore {
         }
         sheet.rows = nextRows;
       }
+
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnMoveRows(ms, start, actualCount, target));
 
       this.rewriteAllWorkbookFormulas({
         kind: "move-rows",
@@ -1126,6 +1305,8 @@ export class WorkbookStore {
         }
         sheet.columns = nextCols;
       }
+
+      this.remapSheetMerges(sheet, (ms) => remapMergesOnMoveCols(ms, start, actualCount, target));
 
       this.rewriteAllWorkbookFormulas({
         kind: "move-cols",

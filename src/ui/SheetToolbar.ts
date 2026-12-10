@@ -1,4 +1,4 @@
-import { Component, setIcon } from "obsidian";
+import { Component, Notice, setIcon } from "obsidian";
 import type { CustomCurrencyDef } from "../format/formatter";
 import { t, type TranslationKey } from "../i18n/index";
 import type {
@@ -16,6 +16,7 @@ import {
   // buildFontFamilyMenuContent, // Font selector deferred
   buildFontSizeMenuContent,
   buildFormatMenuContent,
+  buildMergeMenuContent,
   buildVAlignMenuContent,
   colorValueToCssVar,
   renderVAlignIcon,
@@ -60,6 +61,7 @@ export class SheetToolbar extends Component {
   private bgBtn!: HTMLButtonElement;
   private bgBarEl!: HTMLElement;
   private borderBtn!: HTMLButtonElement;
+  private mergeBtn!: HTMLButtonElement;
   private alignBtns = new Map<CellAlign, HTMLButtonElement>();
   private vAlignBtn!: HTMLButtonElement;
   private vAlignIconEl!: HTMLElement;
@@ -384,6 +386,68 @@ export class SheetToolbar extends Component {
       );
     });
 
+    // Merge / unmerge cells popover button
+    this.mergeBtn = textGroup.createEl("button", {
+      cls: "clickable-icon os-tb-btn os-tb-secondary",
+      attr: {
+        type: "button",
+        "aria-label": t("tb.merge"),
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        "data-tooltip-position": "bottom",
+      },
+    });
+    const mergeIcon = this.mergeBtn.createSpan({
+      cls: "os-tb-icon",
+      attr: { "aria-hidden": "true" },
+    });
+    const mergeSvg = mergeIcon.createSvg("svg", {
+      attr: {
+        viewBox: "0 0 24 24",
+        width: "16",
+        height: "16",
+        fill: "none",
+        stroke: "currentColor",
+        "stroke-width": "2",
+        "stroke-linecap": "round",
+        "stroke-linejoin": "round",
+      },
+    });
+    mergeSvg.createSvg("rect", { attr: { x: "3", y: "4", width: "18", height: "16", rx: "2" } });
+    mergeSvg.createSvg("path", { attr: { d: "M7 12h4m0 0-2-2m2 2-2 2M17 12h-4m0 0 2-2m-2 2 2 2" } });
+    this.registerDomEvent(this.mergeBtn, "click", () => {
+      const sel = this.store.getSelection();
+      const canMergeAll = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
+      const canMergeH = sel.start.col !== sel.end.col;
+      const canMergeV = sel.start.row !== sel.end.row;
+      const canUnmerge = this.store.hasMergeInRange();
+      this.popovers.toggle(
+        "merge",
+        this.mergeBtn,
+        (panel, close) => {
+          buildMergeMenuContent(panel, {
+            canMergeAll,
+            canMergeH,
+            canMergeV,
+            canUnmerge,
+            onMerge: (mode) => {
+              const res = this.store.mergeRange(mode);
+              if (res === "frozen-seam") {
+                new Notice(t("ntc.mergeFrozen"));
+              }
+              this.grid.focus();
+            },
+            onUnmerge: () => {
+              this.store.unmergeRange();
+              this.grid.focus();
+            },
+            close,
+          });
+        },
+        { role: "menu", label: t("tb.merge") },
+      );
+    });
+
     this.addDivider("os-tb-secondary");
 
     const alignGroup = this.makeGroup(t("tb.grp.align"), "os-tb-secondary");
@@ -636,6 +700,7 @@ export class SheetToolbar extends Component {
     this.boldBtn.setAttribute("aria-pressed", String(Boolean(s?.bold)));
     this.italicBtn.setAttribute("aria-pressed", String(Boolean(s?.italic)));
     this.strikeBtn.setAttribute("aria-pressed", String(Boolean(s?.strike)));
+    this.mergeBtn.toggleClass("is-active", this.store.hasMergeInRange());
 
     for (const [align, btn] of this.alignBtns) {
       btn.setAttribute("aria-pressed", String(s?.align === align));

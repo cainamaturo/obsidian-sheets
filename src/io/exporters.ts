@@ -11,9 +11,11 @@ import {
   getColumnMeta,
   getSheetUsedBounds,
 } from "../model/document";
+import { parseSheetMerges } from "../model/merges";
 import {
   isCellError,
   type CellAlign,
+  type CellRange,
   type EvaluatedValue,
   type SheetData,
   type WorkbookData,
@@ -180,16 +182,33 @@ export function sheetToHtml(
   title = sheet.name,
 ): string {
   const { rows, aligns } = getDisplayMatrix(sheet, getValue, formatOptions);
+  const merges = parseSheetMerges(sheet);
+  const anchorMap = new Map<string, CellRange>();
+  const coveredSet = new Set<string>();
+  for (const m of merges) {
+    anchorMap.set(`${m.start.row},${m.start.col}`, m);
+    for (let mr = m.start.row; mr <= m.end.row; mr++) {
+      for (let mc = m.start.col; mc <= m.end.col; mc++) {
+        if (mr === m.start.row && mc === m.start.col) continue;
+        coveredSet.add(`${mr},${mc}`);
+      }
+    }
+  }
   const bodyRows = rows
     .map((row, r) => {
       const tag = r === 0 && rows.length > 1 ? "th" : "td";
-      const cells = row
-        .map(
-          (val, c) =>
-            `<${tag} style="text-align:${aligns[c] ?? "left"}">${xmlEscape(val)}</${tag}>`,
-        )
-        .join("");
-      return `<tr>${cells}</tr>`;
+      const cells: string[] = [];
+      row.forEach((val, c) => {
+        const key = `${r},${c}`;
+        if (coveredSet.has(key)) return;
+        const m = anchorMap.get(key);
+        const cs = m && m.end.col > c ? ` colspan="${m.end.col - c + 1}"` : "";
+        const rs = m && m.end.row > r ? ` rowspan="${m.end.row - r + 1}"` : "";
+        cells.push(
+          `<${tag}${cs}${rs} style="text-align:${aligns[c] ?? "left"}">${xmlEscape(val)}</${tag}>`,
+        );
+      });
+      return `<tr>${cells.join("")}</tr>`;
     })
     .join("\n");
 
@@ -356,11 +375,19 @@ export function workbookToXlsx(
       }
     }
 
+    const mergeRefs = sheet.merges ?? [];
+    const mergeXml =
+      mergeRefs.length > 0
+        ? `<mergeCells count="${mergeRefs.length}">${mergeRefs
+            .map((ref) => `<mergeCell ref="${xmlEscape(ref)}"/>`)
+            .join("")}</mergeCells>`
+        : "";
+
     files[`xl/worksheets/sheet${idx + 1}.xml`] = strToU8(
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
         `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
         colsXml +
-        `<sheetData>${rowParts.join("")}</sheetData></worksheet>`,
+        `<sheetData>${rowParts.join("")}</sheetData>${mergeXml}</worksheet>`,
     );
   });
 
@@ -379,31 +406,62 @@ export function workbookToOds(
   const tablesXml = wb.sheets
     .map((sheet) => {
       const { maxRow, maxCol } = getSheetUsedBounds(sheet);
+      const merges = parseSheetMerges(sheet);
+      const anchorMap = new Map<string, CellRange>();
+      const coveredSet = new Set<string>();
+      for (const m of merges) {
+        anchorMap.set(`${m.start.row},${m.start.col}`, m);
+        for (let mr = m.start.row; mr <= m.end.row; mr++) {
+          for (let mc = m.start.col; mc <= m.end.col; mc++) {
+            if (mr === m.start.row && mc === m.start.col) continue;
+            coveredSet.add(`${mr},${mc}`);
+          }
+        }
+      }
+      let outMaxR = Math.max(0, maxRow);
+      let outMaxC = Math.max(0, maxCol);
+      for (const m of merges) {
+        if (m.end.row > outMaxR) outMaxR = m.end.row;
+        if (m.end.col > outMaxC) outMaxC = m.end.col;
+      }
       const rowsXml: string[] = [];
-      for (let r = 0; r <= Math.max(0, maxRow); r++) {
+      for (let r = 0; r <= outMaxR; r++) {
         const cellsXml: string[] = [];
-        for (let c = 0; c <= Math.max(0, maxCol); c++) {
+        for (let c = 0; c <= outMaxC; c++) {
+          const key = `${r},${c}`;
+          if (coveredSet.has(key)) {
+            cellsXml.push(`<table:covered-table-cell/>`);
+            continue;
+          }
+          const m = anchorMap.get(key);
+          const spanAttr =
+            (m && m.end.col > c
+              ? ` table:number-columns-spanned="${m.end.col - c + 1}"`
+              : "") +
+            (m && m.end.row > r
+              ? ` table:number-rows-spanned="${m.end.row - r + 1}"`
+              : "");
           const cell = sheet.cells[coordToAddress(r, c)];
           const val = getValue(sheet, r, c);
           const fmt = resolveEffectiveFormat(cell?.s, getColumnMeta(sheet, c));
           const display = formatCellValue(val, fmt, formatOptions);
 
           if (!cell && val === null) {
-            cellsXml.push(`<table:table-cell/>`);
+            cellsXml.push(`<table:table-cell${spanAttr}/>`);
           } else if (typeof val === "number" && Number.isFinite(val)) {
             const fAttr = cell?.f
               ? ` table:formula="of:${xmlEscape(cell.f)}"`
               : "";
             cellsXml.push(
-              `<table:table-cell office:value-type="float" office:value="${val}"${fAttr}><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
+              `<table:table-cell office:value-type="float" office:value="${val}"${fAttr}${spanAttr}><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
             );
           } else if (typeof val === "boolean") {
             cellsXml.push(
-              `<table:table-cell office:value-type="boolean" office:boolean-value="${val ? "true" : "false"}"><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
+              `<table:table-cell office:value-type="boolean" office:boolean-value="${val ? "true" : "false"}"${spanAttr}><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
             );
           } else {
             cellsXml.push(
-              `<table:table-cell office:value-type="string"><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
+              `<table:table-cell office:value-type="string"${spanAttr}><text:p>${xmlEscape(display)}</text:p></table:table-cell>`,
             );
           }
         }

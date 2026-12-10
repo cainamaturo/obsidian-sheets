@@ -107,6 +107,11 @@
   "tb.fg": "Text colour",
   "tb.bg": "Background colour",
   "tb.borders": "Borders",
+  "tb.merge": "Merge cells",
+  "tb.mergeAll": "Merge all",
+  "tb.mergeH": "Merge horizontally",
+  "tb.mergeV": "Merge vertically",
+  "tb.unmerge": "Unmerge",
   "tb.alignL": "Align left",
   "tb.alignC": "Align centre",
   "tb.alignR": "Align right",
@@ -280,6 +285,7 @@
   "ntc.fxUpdated": "Currency exchange rates updated.",
   "ntc.fxErr": "Unable to refresh exchange rates.",
   "ntc.fxDisabled": "Live exchange rates are disabled in settings.",
+  "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }
