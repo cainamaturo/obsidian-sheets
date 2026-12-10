@@ -8,10 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- Visual clue on the toolbar cell type selector: bordered dropdown pill with a `Type` label prefix, live active-type icon matching the menu, and accent highlight when a specific cell type is applied.
+- Leading active-mode icon on the toolbar cell type selector button (reflecting both cell-level and column-inherited formats).
 - **Print** action in Obsidian's three-dot pane menu and command palette, producing print-ready tables with repeating headers, page orientation, and cross-platform support (native print dialog on desktop, print-ready PDF share/download on mobile).
 - Save destination modal when exporting spreadsheets, allowing users to pick a vault folder (with autocomplete) and filename or save directly to their device.
+- Excel currency format detection (`BRL`, `EUR`, `GBP`, `JPY`, `USD`, and ISO currency codes) during `.xlsx` import.
 - `CHANGELOG.md` and automated release-notes extraction in the GitHub Actions release workflow.
+
+### Fixed
+- Preserved cell format types and symbols (currency, percentage, number, auto, date, and text) — including column-inherited formats — when increasing or decreasing decimal places.
+- Fixed `.xlsx` and `.ods` XML parsers so self-closing empty cells (`<c .../>`) and style entries (`<xf .../>`) no longer swallow the following cell (e.g., emptying Column A on import) or shift style/date indices.
 
 ## [1.0.2] - 2026-12-10
 

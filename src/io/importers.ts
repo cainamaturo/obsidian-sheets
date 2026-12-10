@@ -406,6 +406,26 @@ interface XlsxStyleInfo {
   italic?: boolean;
   isDate?: boolean;
   isPercent?: boolean;
+  currency?: string;
+  decimals?: number;
+}
+
+function detectXlsxCurrency(numFmtId: number, fmtCode: string): string | undefined {
+  if (/R\$|BRL/i.test(fmtCode)) return "BRL";
+  if (/€|EUR/i.test(fmtCode)) return "EUR";
+  if (/£|GBP/i.test(fmtCode)) return "GBP";
+  if (/¥|JPY/i.test(fmtCode)) return "JPY";
+  const isoMatch = /\[\$([A-Z]{3})\b/i.exec(fmtCode);
+  if (isoMatch?.[1]) return isoMatch[1].toUpperCase();
+  if (
+    fmtCode.includes("$") ||
+    (numFmtId >= 5 && numFmtId <= 8) ||
+    numFmtId === 42 ||
+    numFmtId === 44
+  ) {
+    return "USD";
+  }
+  return undefined;
 }
 
 function parseXlsx(
@@ -422,10 +442,15 @@ function parseXlsx(
     return [];
   }
 
+  const archiveKeys = Object.keys(archive);
   const readEntry = (path: string): string | null => {
     const norm = path.replace(/^\/+/, "");
-    const data = archive[norm];
-    return data ? strFromU8(data) : null;
+    const direct = archive[norm];
+    if (direct) return strFromU8(direct);
+    const lower = norm.toLowerCase();
+    const matchKey = archiveKeys.find((k) => k.toLowerCase() === lower);
+    const matched = matchKey ? archive[matchKey] : undefined;
+    return matched ? strFromU8(matched) : null;
   };
 
   const sharedStrings = parseXlsxSharedStrings(readEntry("xl/sharedStrings.xml"));
@@ -531,24 +556,31 @@ function parseXlsxStyles(xml: string | null): XlsxStyleInfo[] {
 
   const xfs: XlsxStyleInfo[] = [];
   const cellXfsBlock = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/i.exec(xml)?.[1] ?? "";
-  const xfRe = /<xf\b([^>]*)(?:\/>|>[\s\S]*?<\/xf>)/gi;
+  const xfRe = /<xf\b([^>]*?)(?:\/>|>[\s\S]*?<\/xf>)/gi;
   while ((m = xfRe.exec(cellXfsBlock)) !== null) {
     const attrs = m[1] ?? "";
     const fontId = Number.parseInt(readAttr(attrs, "fontId") || "0", 10);
     const numFmtId = Number.parseInt(readAttr(attrs, "numFmtId") || "0", 10);
     const f = fonts[fontId];
     const fmtCode = customFmts.get(numFmtId) ?? "";
+    const strippedFmt = fmtCode.replace(/"[^"]*"/g, "").replace(/\[[^\]]*\]/g, "");
     const isBuiltinDate =
       (numFmtId >= 14 && numFmtId <= 22) || (numFmtId >= 45 && numFmtId <= 47);
-    const isCustomDate =
-      fmtCode !== "" &&
-      /[ymd]/i.test(fmtCode.replace(/"[^"]*"/g, "").replace(/\[[^\]]*\]/g, ""));
+    const isCustomDate = fmtCode !== "" && /[ymd]/i.test(strippedFmt);
     const isPercent = numFmtId === 9 || numFmtId === 10 || fmtCode.includes("%");
+    const currency =
+      !isBuiltinDate && !isCustomDate && !isPercent
+        ? detectXlsxCurrency(numFmtId, fmtCode)
+        : undefined;
+    const decMatch = /\.([0#]+)/.exec(strippedFmt);
+    const decimals = decMatch ? Math.min(6, decMatch[1]!.length) : undefined;
     xfs.push({
       bold: f?.bold,
       italic: f?.italic,
       isDate: isBuiltinDate || isCustomDate,
       isPercent,
+      currency,
+      decimals,
     });
   }
   return xfs;
@@ -590,8 +622,8 @@ function parseXlsxWorksheet(
     }
   }
 
-  // Cells: <c r="A1" t="s" s="1">...</c>
-  const cellRe = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/gi;
+  // Cells: <c r="A1" t="s" s="1">...</c> (non-greedy attrs so self-closing <c .../> never swallows the next cell)
+  const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gi;
   let m: RegExpExecArray | null;
   let maxRow = 0;
   let maxCol = 0;
@@ -612,10 +644,18 @@ function parseXlsxWorksheet(
     const cellStyle: CellStyle = {};
     if (stInfo?.bold) cellStyle.bold = true;
     if (stInfo?.italic) cellStyle.italic = true;
-    if (stInfo?.isPercent) cellStyle.format = { type: "percent", decimals: 1 };
+    if (stInfo?.isPercent) {
+      cellStyle.format = { type: "percent", decimals: stInfo.decimals ?? 1 };
+    } else if (stInfo?.currency) {
+      cellStyle.format = {
+        type: "currency",
+        currency: stInfo.currency,
+        decimals: stInfo.decimals ?? 2,
+      };
+    }
     const s = Object.keys(cellStyle).length > 0 ? cellStyle : undefined;
 
-    const fMatch = /<f\b[^>]*>([\s\S]*?)<\/f>/i.exec(body);
+    const fMatch = /<f\b[^/>]*>([\s\S]*?)<\/f>/i.exec(body);
     if (importFormulas && fMatch && fMatch[1]?.trim()) {
       const rawFormula = decodeXmlEntities(fMatch[1].trim());
       setCell(sheet, coord.row, coord.col, {
@@ -747,7 +787,7 @@ function parseOds(
       rawName || (sheets.length === 0 ? baseName : `${baseName} ${sheets.length + 1}`);
     const sheet = createEmptySheet(sheetName, { rowCount: 10, colCount: 5 });
 
-    const rowRe = /<table:table-row\b([^>]*)>([\s\S]*?)<\/table:table-row>/gi;
+    const rowRe = /<table:table-row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:table-row>)/gi;
     let rm: RegExpExecArray | null;
     let rowIdx = 0;
     let maxRow = 0;
@@ -773,7 +813,7 @@ function parseOds(
       }> = [];
 
       const cellRe =
-        /<table:(?:table-cell|covered-table-cell)\b([^>]*)(?:\/>|>([\s\S]*?)<\/table:(?:table-cell|covered-table-cell)>)/gi;
+        /<table:(?:table-cell|covered-table-cell)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/table:(?:table-cell|covered-table-cell)>)/gi;
       let cm: RegExpExecArray | null;
       let colIdx = 0;
 
