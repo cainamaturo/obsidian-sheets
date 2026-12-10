@@ -184,6 +184,7 @@ export class SheetView extends TextFileView {
   }
 
   override async onOpen(): Promise<void> {
+    await super.onOpen();
     this.contentEl.empty();
     this.contentEl.addClass("os-view-content");
     this.rootEl = this.contentEl.createDiv({ cls: "os-sheet-root" });
@@ -311,7 +312,7 @@ export class SheetView extends TextFileView {
     this.teardownStore();
     this.contentEl.empty();
     this.rootEl = null;
-    await Promise.resolve();
+    await super.onClose();
   }
 
   onSettingsChanged(): void {
