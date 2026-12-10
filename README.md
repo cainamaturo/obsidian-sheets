@@ -5,12 +5,13 @@ A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like 
 ## Features
 
 - **Native Obsidian aesthetic:** Uses only Obsidian CSS variables (`--table-*`, `--background-*`, `--text-*`, `--interactive-accent*`, `--color-*-rgb`), Lucide icons, and native Obsidian settings groups, pane menus, and popovers. Automatically adapts to Light mode, Dark mode, Minimal, Things, Catppuccin, Nord, and custom snippets—zero theme toggles or CSS filter hacks.
-- **Fast on long lists:** 2D virtualized DOM grid with prefix-sum indexing, 60 fps live column resize preview, and range-aware incremental formula recalculation handles 10,000+ rows smoothly.
+- **Fast on long lists:** 2D virtualized DOM grid with compositor-sticky headers & frozen panes, prefix-sum indexing, 60 fps live column resize preview, and range-aware incremental formula recalculation handles 10,000+ rows smoothly.
 - **Rich styling & layout:**
   - Toggle popovers for text color and cell fill with Obsidian semantic swatches, active indicator bars, recent colors, and custom hex/color wheel.
   - Cell borders popover with 10 placement presets (all, inner, horizontal, vertical, outer, individual sides, clear), 5 line styles (thin, medium, dashed, dotted, double), and border color.
-  - Font size picker, bold/italic/strikethrough, alignment, and 3-state text wrapping (`overflow` → `wrap` → `clip`).
-  - Quick `+` buttons next to the last row and column headers, plus Google Sheets-style drag-and-drop reordering for rows, columns, and cell ranges (with automatic formula reference updates).
+  - Font size picker, bold/italic/strikethrough, horizontal & vertical alignment (`top` / `middle` / `bottom`), and 3-state text wrapping (`overflow` → `wrap` → `clip`).
+  - Quick `+` buttons, animated drag-and-drop reordering for rows and columns (with automatic formula reference updates), and desktop outer-edge/corner drag handles to add or trim rows and columns without deleting content.
+  - **Reading / Editing view toggle** in the view header (matching Obsidian Markdown notes) for distraction-free viewing without gridlines or editing chrome, plus **spreadsheet-only zoom** (`50%`–`200%`) via toolbar `- / 100% / +`, `Ctrl/Cmd + +/-/0`, or `Ctrl + scroll` (when Obsidian's *Quick font size adjustment* is enabled).
   - Granular **Interface elements** toggles in Settings (show/hide toolbar, formula bar, sheet tabs, selection summary, gridlines, column/row headers, quick add buttons, mobile bar).
 - **Practical formula engine:** Arithmetic, comparisons, string concatenation (`&`), ranges (`A1:A500`, open column ranges `D2:D`), absolute anchors (`$B$7`), cross-sheet references (`Expenses!D2:D`), ~45 built-in functions, live multi-color reference highlighting & click/drag range picking while editing formulas, circular-reference detection (`#CYCLE!`), and automatic reference rewriting when moving, inserting, or deleting rows/columns.
 - **Obsidian ecosystem & multi-format export:**
@@ -34,6 +35,7 @@ A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like 
 | **Lookup** | `VLOOKUP`, `XLOOKUP`, `INDEX`, `MATCH` |
 | **Text** | `CONCAT`, `CONCATENATE`, `TEXTJOIN`, `LEFT`, `RIGHT`, `MID`, `LEN`, `TRIM`, `LOWER`, `UPPER`, `PROPER`, `SUBSTITUTE`, `FIND`, `SEARCH`, `TEXT`, `VALUE` |
 | **Date** | `TODAY`, `NOW`, `DATE`, `YEAR`, `MONTH`, `DAY`, `DAYS`, `DATEDIF`, `EDATE`, `EOMONTH`, `WEEKDAY` |
+| **Currency** | `FX(from, to, [amount])` — live/cached exchange-rate lookup and conversion (e.g. `=FX("USD", "BRL", 100)`) |
 
 ## Keyboard Shortcuts
 
@@ -51,6 +53,8 @@ A lightweight, deeply Obsidian-native spreadsheet plugin. Designed to feel like 
 | `Ctrl/Cmd+B` / `Ctrl/Cmd+I` | Toggle bold / italic |
 | `Ctrl/Cmd+F` | Find in active sheet |
 | `Ctrl/Cmd+A` | Select entire sheet |
+| `Ctrl/Cmd++` / `-` / `0` | Zoom spreadsheet in / out / reset to 100% |
+| `Ctrl+Scroll` | Zoom spreadsheet (when Obsidian's *Quick font size adjustment* is enabled) |
 
 ## Embedding Sheets in Notes
 
@@ -73,6 +77,16 @@ Spreadsheets are stored as deterministic, 2-space-indented UTF-8 JSON with spars
 - **Obsidian Sync:** Enable **Settings → Sync → Sync all other types** on both desktop and mobile so `.sheet` files synchronize across devices.
 - **iCloud / Git / Syncthing:** `.sheet` files are plain UTF-8 text and sync automatically.
 - Ensure the **Sheets** plugin is installed and enabled on your mobile device.
+
+## Network Usage & Privacy
+
+Sheets works **100% offline** by default and makes **zero unsolicited network requests**.
+
+- **Optional live exchange rates (`=FX()`):** Only when a spreadsheet evaluates `=FX(from, to, [amount])` (or when you run **Refresh currency exchange rates**) and **Settings → Sheets → Live exchange rates (FX)** is enabled, the plugin fetches a public USD-based exchange-rate table via Obsidian's `requestUrl()` from:
+  1. Primary: `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json` (open-source CC0 currency API)
+  2. Fallback: `https://api.frankfurter.dev/v1/latest?base=USD` (open-source European Central Bank reference rates)
+- **No vault or user data is ever sent.** No API key or account is required.
+- Fetched rates are cached locally in plugin settings (`data.json`) for 6 hours so sheets continue evaluating offline. You can disable network access completely at any time in **Settings → Sheets → Live exchange rates (FX)**.
 
 ## Development
 
