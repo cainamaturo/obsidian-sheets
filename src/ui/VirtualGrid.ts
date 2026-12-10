@@ -59,10 +59,16 @@ let gridLabelCounter = 0;
 export class VirtualGrid extends Component {
   private viewportEl: HTMLElement;
   private sizerEl: HTMLElement;
+  private cornerLayerEl: HTMLElement;
   private cornerEl: HTMLElement;
   private colHeadersEl: HTMLElement;
+  private frozenColHeadersEl: HTMLElement;
   private rowHeadersEl: HTMLElement;
+  private frozenRowHeadersEl: HTMLElement;
   private cellsLayerEl: HTMLElement;
+  private frozenRowsLayerEl: HTMLElement;
+  private frozenColsLayerEl: HTMLElement;
+  private frozenCornerLayerEl: HTMLElement;
   private refHighlightsEl: HTMLElement;
   private selectionEl: HTMLElement;
   private activeBoxEl: HTMLElement;
@@ -162,6 +168,9 @@ export class VirtualGrid extends Component {
     });
 
     this.cellsLayerEl = this.sizerEl.createDiv({ cls: "os-cells-layer" });
+    this.frozenColsLayerEl = this.sizerEl.createDiv({ cls: "os-frozen-cols-layer" });
+    this.frozenRowsLayerEl = this.sizerEl.createDiv({ cls: "os-frozen-rows-layer" });
+    this.frozenCornerLayerEl = this.sizerEl.createDiv({ cls: "os-frozen-corner-layer" });
     this.refHighlightsEl = this.sizerEl.createDiv({ cls: "os-ref-highlights" });
     this.selectionEl = this.sizerEl.createDiv({ cls: "os-selection-box os-hidden" });
     this.fillPreviewEl = this.sizerEl.createDiv({ cls: "os-fill-preview os-hidden" });
@@ -180,7 +189,9 @@ export class VirtualGrid extends Component {
     });
 
     this.colHeadersEl = this.sizerEl.createDiv({ cls: "os-col-headers" });
+    this.frozenColHeadersEl = this.sizerEl.createDiv({ cls: "os-frozen-col-headers" });
     this.rowHeadersEl = this.sizerEl.createDiv({ cls: "os-row-headers" });
+    this.frozenRowHeadersEl = this.sizerEl.createDiv({ cls: "os-frozen-row-headers" });
 
     this.addColBtnEl = this.colHeadersEl.createEl("button", {
       cls: "clickable-icon os-add-col-btn",
@@ -204,7 +215,8 @@ export class VirtualGrid extends Component {
     const addRowIcon = this.addRowBtnEl.createSpan({ attr: { "aria-hidden": "true" } });
     setIcon(addRowIcon, "plus");
 
-    this.cornerEl = this.sizerEl.createDiv({
+    this.cornerLayerEl = this.sizerEl.createDiv({ cls: "os-corner-layer" });
+    this.cornerEl = this.cornerLayerEl.createDiv({
       cls: "os-corner",
       attr: {
         role: "button",
@@ -1389,6 +1401,9 @@ export class VirtualGrid extends Component {
 
   private clearRenderedCaches(): void {
     this.cellsLayerEl.empty();
+    this.frozenRowsLayerEl.empty();
+    this.frozenColsLayerEl.empty();
+    this.frozenCornerLayerEl.empty();
     for (const el of this.renderedColHeaders.values()) el.remove();
     for (const el of this.renderedRowHeaders.values()) el.remove();
     this.renderedCells.clear();
@@ -1434,27 +1449,17 @@ export class VirtualGrid extends Component {
     for (let c = 0; c < frozenCols; c++) visibleCols.push(c);
     for (let c = startCol; c <= endCol; c++) visibleCols.push(c);
 
-    // Position sticky header bands and corner relative to scroll
-    this.cornerEl.setCssProps({
-      "--os-x": `${scrollLeft}px`,
-      "--os-y": `${scrollTop}px`,
-    });
-    this.colHeadersEl.setCssProps({
-      "--os-y": `${scrollTop}px`,
-    });
-    this.rowHeadersEl.setCssProps({
-      "--os-x": `${scrollLeft}px`,
-    });
-
-    this.cornerEl.toggleClass("os-hidden", rowHdrW === 0 || colHdrH === 0);
+    this.cornerLayerEl.toggleClass("os-hidden", rowHdrW === 0 || colHdrH === 0);
     this.colHeadersEl.toggleClass("os-hidden", colHdrH === 0);
+    this.frozenColHeadersEl.toggleClass("os-hidden", colHdrH === 0 || frozenCols === 0);
     this.rowHeadersEl.toggleClass("os-hidden", rowHdrW === 0);
+    this.frozenRowHeadersEl.toggleClass("os-hidden", rowHdrW === 0 || frozenRows === 0);
 
     if (colHdrH > 0) {
-      this.renderColHeaders(visibleCols, frozenCols, scrollLeft, rowHdrW);
+      this.renderColHeaders(visibleCols, frozenCols, rowHdrW);
     }
     if (rowHdrW > 0) {
-      this.renderRowHeaders(visibleRows, frozenRows, scrollTop, colHdrH);
+      this.renderRowHeaders(visibleRows, frozenRows, colHdrH);
     }
     this.renderCells(
       sheet,
@@ -1462,8 +1467,6 @@ export class VirtualGrid extends Component {
       visibleCols,
       frozenRows,
       frozenCols,
-      scrollTop,
-      scrollLeft,
       rowHdrW,
       colHdrH,
       forceContent,
@@ -1518,7 +1521,6 @@ export class VirtualGrid extends Component {
   private renderColHeaders(
     visibleCols: number[],
     frozenCols: number,
-    scrollLeft: number,
     rowHdrW: number,
   ): void {
     const keep = new Set(visibleCols);
@@ -1530,9 +1532,11 @@ export class VirtualGrid extends Component {
     }
 
     for (const col of visibleCols) {
+      const isFrozen = col < frozenCols;
+      const parent = isFrozen ? this.frozenColHeadersEl : this.colHeadersEl;
       let el = this.renderedColHeaders.get(col);
       if (!el) {
-        el = this.colHeadersEl.createDiv({
+        el = parent.createDiv({
           cls: "os-col-header",
           attr: {
             role: "columnheader",
@@ -1545,9 +1549,10 @@ export class VirtualGrid extends Component {
           attr: { "data-col": String(col), "aria-hidden": "true" },
         });
         this.renderedColHeaders.set(col, el);
+      } else if (el.parentElement !== parent) {
+        parent.appendChild(el);
       }
-      const isFrozen = col < frozenCols;
-      const x = rowHdrW + this.getColLeft(col) + (isFrozen ? scrollLeft : 0);
+      const x = rowHdrW + this.getColLeft(col);
       el.toggleClass("os-is-frozen-col", isFrozen);
       el.setCssProps({
         "--os-x": `${x}px`,
@@ -1563,7 +1568,6 @@ export class VirtualGrid extends Component {
   private renderRowHeaders(
     visibleRows: number[],
     frozenRows: number,
-    scrollTop: number,
     colHdrH: number,
   ): void {
     const keep = new Set(visibleRows);
@@ -1575,9 +1579,11 @@ export class VirtualGrid extends Component {
     }
 
     for (const row of visibleRows) {
+      const isFrozen = row < frozenRows;
+      const parent = isFrozen ? this.frozenRowHeadersEl : this.rowHeadersEl;
       let el = this.renderedRowHeaders.get(row);
       if (!el) {
-        el = this.rowHeadersEl.createDiv({
+        el = parent.createDiv({
           cls: "os-row-header",
           text: String(row + 1),
           attr: {
@@ -1586,9 +1592,10 @@ export class VirtualGrid extends Component {
           },
         });
         this.renderedRowHeaders.set(row, el);
+      } else if (el.parentElement !== parent) {
+        parent.appendChild(el);
       }
-      const isFrozen = row < frozenRows;
-      const y = colHdrH + this.getRowTop(row) + (isFrozen ? scrollTop : 0);
+      const y = colHdrH + this.getRowTop(row);
       el.toggleClass("os-is-frozen-row", isFrozen);
       el.setCssProps({
         "--os-y": `${y}px`,
@@ -1607,8 +1614,6 @@ export class VirtualGrid extends Component {
     visibleCols: number[],
     frozenRows: number,
     frozenCols: number,
-    scrollTop: number,
-    scrollLeft: number,
     rowHdrW: number,
     colHdrH: number,
     forceContent: boolean,
@@ -1633,20 +1638,28 @@ export class VirtualGrid extends Component {
     for (const r of visibleRows) {
       const isFrozenRow = r < frozenRows;
       const isFrozenRowEdge = frozenRows > 0 && r === frozenRows - 1;
-      const y = colHdrH + this.getRowTop(r) + (isFrozenRow ? scrollTop : 0);
+      const y = colHdrH + this.getRowTop(r);
       const h = this.getRowHeight(r);
 
       for (const c of visibleCols) {
         const key = `${r},${c}`;
         const isFrozenCol = c < frozenCols;
         const isFrozenColEdge = frozenCols > 0 && c === frozenCols - 1;
-        const x = rowHdrW + this.getColLeft(c) + (isFrozenCol ? scrollLeft : 0);
+        const x = rowHdrW + this.getColLeft(c);
         const w = this.getColWidth(c);
+        const parent =
+          isFrozenRow && isFrozenCol
+            ? this.frozenCornerLayerEl
+            : isFrozenRow
+              ? this.frozenRowsLayerEl
+              : isFrozenCol
+                ? this.frozenColsLayerEl
+                : this.cellsLayerEl;
 
         let el = this.renderedCells.get(key);
         const isNew = !el;
         if (!el) {
-          el = this.cellsLayerEl.createDiv({
+          el = parent.createDiv({
             cls: "os-cell",
             attr: {
               role: "gridcell",
@@ -1655,6 +1668,8 @@ export class VirtualGrid extends Component {
             },
           });
           this.renderedCells.set(key, el);
+        } else if (el.parentElement !== parent) {
+          parent.appendChild(el);
         }
 
         el.toggleClass("os-is-frozen-row", isFrozenRow);
