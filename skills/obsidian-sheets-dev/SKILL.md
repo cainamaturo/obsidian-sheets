@@ -15,7 +15,7 @@ description: Project-specific development, testing, sandbox deployment, and Obsi
 PowerShell execution policy blocks `npm.ps1` and `npx.ps1`. Always use `.cmd` wrappers:
 
 ```powershell
-npm.cmd run check          # Full gate: typecheck + lint + test + build + check:css + check:size
+npm.cmd run check          # Full gate: typecheck + lint + test + build + check:css + check:i18n + check:lines + check:size
 npm.cmd run test           # Vitest unit & benchmark suite
 npm.cmd run lint           # ESLint (eslint-plugin-obsidianmd + layer boundaries)
 npm.cmd run build          # Production esbuild bundle -> main.js
@@ -46,4 +46,4 @@ Obsidian.com vault="vault" dev:mobile off
 
 1. Every bug fix starts with a failing unit test in `tests/`.
 2. Run `npm.cmd run check` and confirm zero errors and zero warnings before committing.
-3. Keep `main.js <= 150 KB` and `styles.css <= 50 KB`.
+3. Keep bundle and CSS sizes within the budgets in `scripts/check-size.mjs`.

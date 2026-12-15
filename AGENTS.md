@@ -35,6 +35,13 @@ Workspace skills live in `skills/` and are registered via `.agents/skills.json`:
 - `skills/obsidian-sheets-dev/SKILL.md` — Build, deploy, and sandbox Obsidian CLI QA workflow.
 - Global `obsidianmd/obsidian-skills` plugin (`obsidian-cli`, `obsidian-markdown`, `json-canvas`, `obsidian-bases`) is also available for CLI and Markdown standards.
 
+### Token Discipline
+
+- Never read `test/vault/Stress Test Extreme.sheet`, `main.js`, `package-lock.json`, `THIRD_PARTY_*`, or the vendored plugins in `test/vault/.obsidian/plugins/`.
+- Open `skills/obsidian-plugin/reference/*.md` only when the task specifically concerns that topic (e.g., ESLint setup or community submission).
+- Read files over 500 lines in line ranges after locating target symbols via search.
+- Run visual QA with screenshots only when explicitly requested by the user.
+
 ## 5. Verification Gate & Git Workflow
 
 Run the full check before **every** commit (use `npm.cmd` / `npx.cmd` on Windows PowerShell):
