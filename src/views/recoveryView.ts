@@ -138,7 +138,7 @@ export class ExternalChangeModal extends Modal {
       .addButton((btn) =>
         btn
           .setButtonText(t("dlg.loadDisk"))
-          .setWarning()
+          .setClass("mod-warning")
           .onClick(() => {
             this.resolved = true;
             this.close();
