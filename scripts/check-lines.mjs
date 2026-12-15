@@ -8,7 +8,6 @@ const MAX_LINES = 800;
 // Files may shrink (and should be removed once <= 800 lines), never grow.
 const CEILINGS = {
   "src/ui/VirtualGrid.ts": 2629,
-  "src/state/store.ts": 1908,
   "src/formula/functions.ts": 1183,
   "src/views/SheetView.ts": 1005,
   "src/io/importers.ts": 980,
