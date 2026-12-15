@@ -93,8 +93,8 @@ Sheets works **100% offline** by default and makes **zero unsolicited network re
 > On Windows PowerShell, use `npm.cmd` and `npx.cmd` if execution policy restricts `npm.ps1`.
 
 ```powershell
-npm.cmd install
-npm.cmd run check        # typecheck + eslint + vitest + build + CSS, i18n & size guardrails
+npm.cmd install        # installs deps and activates .githooks via prepare
+npm.cmd run check        # typecheck + eslint + vitest + build + CSS, i18n, line-count & size guardrails
 npm.cmd run sync:i18n    # synchronize locale files with src/i18n/locales/en.json
 npm.cmd run dev          # esbuild watch mode
 npm.cmd run deploy:test  # deploy strictly to C:\Dev\obsidian-sheets\test\vault

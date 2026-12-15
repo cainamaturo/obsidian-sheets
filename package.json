@@ -17,6 +17,7 @@
     "check:size": "node scripts/check-size.mjs",
     "check": "node scripts/check.mjs",
     "deploy:test": "node scripts/deploy-test-vault.mjs",
+    "prepare": "git config core.hooksPath .githooks",
     "version": "node version-bump.mjs && git add manifest.json versions.json"
   },
   "keywords": [
