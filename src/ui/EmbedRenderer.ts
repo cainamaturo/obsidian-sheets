@@ -24,6 +24,7 @@ import {
 import { parseSheetMerges } from "../model/merges";
 import { parseWorkbookJson } from "../model/schema";
 import { isCellError, type CellRange, type SheetData } from "../model/types";
+import { getEmbedRegistry } from "../obsidian/internals";
 import { renderCellDisplayContent } from "./cellContent";
 import { applyCellVisualStyles } from "./cellStyles";
 
@@ -40,15 +41,6 @@ export interface EmbedContext {
   app: App;
   containerEl: HTMLElement;
   sourcePath: string;
-}
-
-interface ObsidianEmbedRegistry {
-  isExtensionRegistered?: (ext: string) => boolean;
-  registerExtension: (
-    ext: string,
-    creator: (ctx: EmbedContext, file: TFile, subpath: string) => Component,
-  ) => void;
-  unregisterExtension: (ext: string) => void;
 }
 
 export function parseSheetSubpath(
@@ -329,13 +321,8 @@ export function registerNativeSheetEmbed(
   getFormatOptions: () => FormatOptions,
   getExchangeRate?: ExchangeRateProvider,
 ): (() => void) | null {
-  const maybeApp = app as unknown as { embedRegistry?: ObsidianEmbedRegistry };
-  const registry = maybeApp.embedRegistry;
-  if (
-    !registry ||
-    typeof registry.registerExtension !== "function" ||
-    typeof registry.unregisterExtension !== "function"
-  ) {
+  const registry = getEmbedRegistry(app);
+  if (!registry) {
     return null;
   }
 

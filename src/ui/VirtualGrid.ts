@@ -33,6 +33,7 @@ import {
   type SheetData,
 } from "../model/types";
 import type { InternalClipboardBlock, WorkbookStore } from "../state/store";
+import { getVaultConfig } from "../obsidian/internals";
 import { renderCellDisplayContent } from "./cellContent";
 import { applyCellVisualStyles } from "./cellStyles";
 import {
@@ -389,10 +390,7 @@ export class VirtualGrid extends Component {
   }
 
   private isQuickFontSizeEnabled(): boolean {
-    const vault = this.app.vault as unknown as {
-      getConfig?: (key: string) => unknown;
-    };
-    return vault.getConfig?.("baseFontSizeAction") !== false;
+    return getVaultConfig(this.app, "baseFontSizeAction") !== false;
   }
 
   isCurrentlyEditing(): boolean {

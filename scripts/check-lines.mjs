@@ -7,7 +7,7 @@ const MAX_LINES = 800;
 // Allowlist of existing oversized files with their current line count as a ratchet ceiling.
 // Files may shrink (and should be removed once <= 800 lines), never grow.
 const CEILINGS = {
-  "src/ui/VirtualGrid.ts": 2560,
+  "src/ui/VirtualGrid.ts": 2558,
   "src/ui/SheetToolbar.ts": 893,
 };
 

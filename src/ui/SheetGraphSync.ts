@@ -1,43 +1,14 @@
 import { App, Component, TAbstractFile, TFile, WorkspaceLeaf } from "obsidian";
 import { extractWorkbookLinks } from "../model/links";
 import { parseWorkbookJson } from "../model/schema";
-
-interface GraphNodeEntry {
-  type: string;
-  links: Record<string, boolean>;
-}
-
-interface GraphDataPayload {
-  nodes: Record<string, GraphNodeEntry>;
-  numLinks?: number;
-}
-
-interface GraphRendererLike {
-  setData?: (data: GraphDataPayload) => unknown;
-}
-
-interface GraphOptionsLike {
-  showAttachments?: boolean;
-  hideUnresolved?: boolean;
-  showOrphans?: boolean;
-  localFile?: string | null;
-  localJumps?: number;
-  localForelinks?: boolean;
-  localBacklinks?: boolean;
-}
-
-interface GraphDataEngineLike {
-  options?: GraphOptionsLike;
-  fileFilter?: Record<string, boolean>;
-  hasFilter?: boolean;
-  currentFocusFile?: string | null;
-  render?: () => unknown;
-}
-
-interface GraphViewLike {
-  renderer?: GraphRendererLike;
-  dataEngine?: GraphDataEngineLike;
-}
+import {
+  getGraphInternals,
+  type GraphDataEngineLike,
+  type GraphDataPayload,
+  type GraphNodeEntry,
+  type GraphOptionsLike,
+  type GraphRendererLike,
+} from "../obsidian/internals";
 
 interface PatchedRendererRecord {
   renderer: GraphRendererLike;
@@ -235,12 +206,11 @@ export class SheetGraphSync extends Component {
 
   private patchAllGraphViews(): void {
     for (const leaf of this.getGraphLeaves()) {
-      const view = leaf.view as unknown as GraphViewLike;
-      const renderer = view?.renderer;
-      const dataEngine = view?.dataEngine;
-      if (!renderer || typeof renderer.setData !== "function" || !dataEngine) {
+      const internals = getGraphInternals(leaf.view);
+      if (!internals) {
         continue;
       }
+      const { renderer, dataEngine } = internals;
       if (this.patchedRenderers.has(renderer)) {
         continue;
       }
@@ -274,8 +244,8 @@ export class SheetGraphSync extends Component {
     this.isRefreshing = true;
     try {
       for (const leaf of this.getGraphLeaves()) {
-        const view = leaf.view as unknown as GraphViewLike;
-        view?.dataEngine?.render?.();
+        const internals = getGraphInternals(leaf.view);
+        internals?.dataEngine.render?.();
       }
     } finally {
       this.isRefreshing = false;
