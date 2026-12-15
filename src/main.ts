@@ -284,10 +284,6 @@ export default class SheetsPlugin extends Plugin {
     this.addSettingTab(new SheetsSettingTab(this.app, this));
   }
 
-  override onunload(): void {
-    // Obsidian automatically cleans up registered views, events, and extensions.
-  }
-
   async loadSettings(): Promise<void> {
     const raw: unknown = await this.loadData();
     const saved =
