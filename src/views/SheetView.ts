@@ -1,50 +1,25 @@
 import {
   Menu,
-  Notice,
-  Platform,
   TextFileView,
   WorkspaceLeaf,
-  normalizePath,
   setIcon,
   type ViewStateResult,
 } from "obsidian";
-import { t, type TranslationKey } from "../i18n/index";
-import { getLocaleMeta } from "../i18n/localeMeta";
-import { sheetToCsv } from "../io/csv";
-import {
-  sheetToHtml,
-  sheetToJson,
-  sheetToPdf,
-  sheetToPlainText,
-  sheetToTsv,
-  workbookToOds,
-  workbookToXlsx,
-} from "../io/exporters";
-import { sheetToMarkdown } from "../io/markdown";
+import { t } from "../i18n/index";
 import type SheetsPlugin from "../main";
-import { getSheetUsedBounds, serializeWorkbook } from "../model/document";
+import { serializeWorkbook } from "../model/document";
 import {
-  convertLegacyFortuneSheet,
   parseWorkbookJson,
   type ParseWorkbookResult,
 } from "../model/schema";
 import {
-  resolveEffectiveCsvDelimiter,
   resolveEffectiveCurrency,
-  resolveEffectiveLocale,
   settingsToFormatOptions,
 } from "../settings";
 import { type MergeMode, WorkbookStore } from "../state/store";
-import {
-  EXPORT_MIME,
-  ExportSheetModal,
-  saveBlobToDevice,
-  type ExportFormat,
-  type ExportSaveResult,
-} from "../ui/ExportSheetModal";
+import { type ExportFormat } from "../ui/ExportSheetModal";
 import { FindBar } from "../ui/FindBar";
 import { FormulaBar } from "../ui/FormulaBar";
-import { ImportSpreadsheetModal } from "../ui/ImportSpreadsheetModal";
 import {
   openCellContextMenu,
   openColumnContextMenu,
@@ -56,22 +31,18 @@ import { PopoverManager } from "../ui/Popover";
 import { SheetTabs } from "../ui/SheetTabs";
 import { SheetToolbar } from "../ui/SheetToolbar";
 import { VirtualGrid } from "../ui/VirtualGrid";
+import { convertLegacySheetFile, renderRecoveryView } from "./recoveryView";
+import {
+  copySelectionAsMarkdownAction,
+  exportSheetToFormatAction,
+  openSheetImportModalAction,
+  printActiveSheetAction,
+  toggleExportPopoverAction,
+} from "./sheetActions";
 
 export const VIEW_TYPE_SHEET = "sheets-view";
 
 const AUTOSAVE_DELAY_MS = 1000;
-
-const EXPORT_LABEL_KEYS: Record<ExportFormat, TranslationKey> = {
-  csv: "exp.csv",
-  tsv: "exp.tsv",
-  md: "exp.md",
-  json: "exp.json",
-  txt: "exp.txt",
-  html: "exp.html",
-  xlsx: "exp.xlsx",
-  ods: "exp.ods",
-  pdf: "exp.pdf",
-};
 
 export class SheetView extends TextFileView {
   private store: WorkbookStore | null = null;
@@ -360,94 +331,21 @@ export class SheetView extends TextFileView {
 
   async copySelectionAsMarkdown(): Promise<void> {
     if (!this.store || !this.rootEl) return;
-    const sheet = this.store.getActiveSheet();
-    const sel = this.store.getSelection();
-    const isMulti = sel.start.row !== sel.end.row || sel.start.col !== sel.end.col;
-    const md = sheetToMarkdown(
-      sheet,
-      (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
-      settingsToFormatOptions(this.plugin.settings),
-      isMulti ? { range: sel } : undefined,
+    await copySelectionAsMarkdownAction(
+      this.store,
+      this.rootEl,
+      this.plugin.settings,
     );
-    if (!md.trim()) {
-      new Notice(t("ntc.emptySel"));
-      return;
-    }
-    try {
-      await this.rootEl.win.navigator.clipboard.writeText(md);
-      new Notice(t("ntc.copiedMd"));
-    } catch {
-      new Notice(t("ntc.clipErr"));
-    }
   }
 
   async printActiveSheet(): Promise<void> {
     if (!this.store || !this.rootEl) return;
-    const wb = this.store.getWorkbook();
-    const sheet = this.store.getActiveSheet();
-    const { maxRow } = getSheetUsedBounds(sheet);
-    if (maxRow < 0) {
-      new Notice(t("ntc.emptySheet"));
-      return;
-    }
-
-    const fmtOpts = settingsToFormatOptions(this.plugin.settings);
-    const getVal = (s: typeof sheet, r: number, c: number) =>
-      this.store!.getEvaluatedValue(r, c, s);
-    const baseTitle = `${this.file?.basename ?? sheet.name}${wb.sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
-
-    if (Platform.isMobile) {
-      const pdfBytes = sheetToPdf(sheet, getVal, fmtOpts, baseTitle);
-      const copy = new Uint8Array(pdfBytes.byteLength);
-      copy.set(pdfBytes);
-      const safeBase = baseTitle.replace(/[\\/:*?"<>|]/g, "-").trim() || "Sheet";
-      const fileName = `${safeBase}.pdf`;
-      const result = await saveBlobToDevice(
-        this.rootEl.win,
-        this.rootEl.doc,
-        fileName,
-        new Blob([copy], { type: EXPORT_MIME.pdf }),
-        "pdf",
-        t("exp.pdf"),
-      );
-      if (result === "saved") {
-        new Notice(t("ntc.expTo", { path: fileName }));
-      }
-      return;
-    }
-
-    const html = sheetToHtml(sheet, getVal, fmtOpts, baseTitle);
-    const doc = this.rootEl.doc;
-    const url = URL.createObjectURL(new Blob([html], { type: EXPORT_MIME.html }));
-    const frame = doc.body.createEl("iframe", {
-      cls: "os-print-frame",
-      attr: { "aria-hidden": "true" },
-    });
-
-    let cleaned = false;
-    const cleanup = (): void => {
-      if (cleaned) return;
-      cleaned = true;
-      frame.remove();
-      URL.revokeObjectURL(url);
-    };
-
-    frame.addEventListener(
-      "load",
-      () => {
-        const fWin = frame.contentWindow;
-        if (!fWin) {
-          cleanup();
-          return;
-        }
-        fWin.addEventListener("afterprint", cleanup, { once: true });
-        window.setTimeout(cleanup, 60_000);
-        fWin.focus();
-        fWin.print();
-      },
-      { once: true },
+    await printActiveSheetAction(
+      this.store,
+      this.rootEl,
+      this.file?.basename,
+      this.plugin.settings,
     );
-    frame.src = url;
   }
 
   exportToMarkdownFile(): void {
@@ -460,225 +358,35 @@ export class SheetView extends TextFileView {
 
   exportToFormat(format: ExportFormat): void {
     if (!this.store || !this.file) return;
-
-    const wb = this.store.getWorkbook();
-    const sheet = this.store.getActiveSheet();
-    const fmtOpts = settingsToFormatOptions(this.plugin.settings);
-    const getVal = (s: typeof sheet, r: number, c: number) =>
-      this.store!.getEvaluatedValue(r, c, s);
-    const parentPath = this.file.parent?.path ?? "";
-    const isMultiSheetFormat = format === "xlsx" || format === "ods";
-    const defaultName = isMultiSheetFormat
-      ? this.file.basename
-      : `${this.file.basename}${wb.sheets.length > 1 ? ` - ${sheet.name}` : ""}`;
-
-    let payload: string | Uint8Array;
-    if (format === "md") {
-      payload = sheetToMarkdown(
-        sheet,
-        (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
-        fmtOpts,
-        { includeFormulaNotes: true },
-      );
-      if (!payload.trim()) {
-        new Notice(t("ntc.emptySheet"));
-        return;
-      }
-    } else if (format === "csv") {
-      const delimiter = resolveEffectiveCsvDelimiter(this.plugin.settings);
-      payload = sheetToCsv(
-        sheet,
-        (r, c) => this.store!.getEvaluatedValue(r, c, sheet),
-        fmtOpts,
-        { delimiter },
-      );
-      if (!payload.trim()) {
-        new Notice(t("ntc.emptySheet"));
-        return;
-      }
-    } else if (format === "xlsx") {
-      payload = workbookToXlsx(wb, getVal);
-    } else if (format === "ods") {
-      payload = workbookToOds(wb, getVal, fmtOpts);
-    } else if (format === "pdf") {
-      payload = sheetToPdf(sheet, getVal, fmtOpts, defaultName);
-    } else if (format === "tsv") {
-      payload = sheetToTsv(sheet, getVal, fmtOpts);
-    } else if (format === "json") {
-      payload = sheetToJson(sheet, getVal, fmtOpts);
-    } else if (format === "txt") {
-      payload = sheetToPlainText(sheet, getVal, fmtOpts);
-    } else {
-      payload = sheetToHtml(sheet, getVal, fmtOpts, defaultName);
-    }
-
-    new ExportSheetModal(this.app, {
+    exportSheetToFormatAction(
+      this.app,
+      this.store,
+      this.file,
+      this.rootEl,
+      this.plugin.settings,
       format,
-      formatLabel: t(EXPORT_LABEL_KEYS[format]),
-      defaultName,
-      defaultFolder: parentPath,
-      onConfirm: (res) => {
-        void this.saveExportPayload(format, payload, res);
-      },
-    }).open();
-  }
-
-  private async saveExportPayload(
-    format: ExportFormat,
-    payload: string | Uint8Array,
-    res: ExportSaveResult,
-  ): Promise<void> {
-    if (!this.rootEl) return;
-    const safeBase = res.fileName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
-
-    if (res.destination === "device") {
-      const fileName = `${safeBase}.${format}`;
-      let blob: Blob;
-      if (typeof payload === "string") {
-        blob = new Blob([payload], { type: EXPORT_MIME[format] });
-      } else {
-        const copy = new Uint8Array(payload.byteLength);
-        copy.set(payload);
-        blob = new Blob([copy], { type: EXPORT_MIME[format] });
-      }
-      const outcome = await saveBlobToDevice(
-        this.rootEl.win,
-        this.rootEl.doc,
-        fileName,
-        blob,
-        format,
-        t(EXPORT_LABEL_KEYS[format]),
-      );
-      if (outcome === "saved") {
-        new Notice(t("ntc.expTo", { path: fileName }));
-      }
-      return;
-    }
-
-    const folder = res.folder ? normalizePath(res.folder) : "";
-    if (folder && folder !== "/" && !this.app.vault.getAbstractFileByPath(folder)) {
-      await this.app.vault.createFolder(folder);
-    }
-
-    const targetPath = await this.createUniqueVaultEntry(
-      folder,
-      safeBase,
-      format,
-      payload,
     );
-
-    if (format === "md") {
-      new Notice(t("ntc.expMd", { path: targetPath }));
-    } else if (format === "csv") {
-      new Notice(t("ntc.expCsv", { path: targetPath }));
-    } else {
-      new Notice(t("ntc.expTo", { path: targetPath }));
-    }
   }
 
   private toggleExportPopover(anchorEl: HTMLElement): void {
     if (!this.popovers || !this.store) return;
-    this.popovers.toggle(
-      "export-menu",
+    toggleExportPopoverAction(
+      this.popovers,
       anchorEl,
-      (panel, close) => {
-        const entries: ExportFormat[] = [
-          "csv",
-          "tsv",
-          "md",
-          "json",
-          "txt",
-          "html",
-          "xlsx",
-          "ods",
-          "pdf",
-        ];
-
-        for (const ext of entries) {
-          const btn = panel.createEl("button", {
-            cls: "os-pop-item",
-            text: t(EXPORT_LABEL_KEYS[ext]),
-            attr: { type: "button", role: "menuitem" },
-          });
-          btn.addEventListener("click", () => {
-            close();
-            this.exportToFormat(ext);
-          });
-        }
-
-        panel.createDiv({ cls: "os-pop-divider" });
-
-        const copyMdBtn = panel.createEl("button", {
-          cls: "os-pop-item",
-          text: t("menu.copySelMd"),
-          attr: { type: "button", role: "menuitem" },
-        });
-        copyMdBtn.addEventListener("click", () => {
-          close();
-          void this.copySelectionAsMarkdown();
-        });
+      (ext) => this.exportToFormat(ext),
+      () => {
+        void this.copySelectionAsMarkdown();
       },
-      { role: "menu", alignEnd: true, label: t("exp.title") },
     );
   }
 
   openImportModal(): void {
-    if (!this.store) return;
-    const defaultDec = getLocaleMeta(
-      resolveEffectiveLocale(this.plugin.settings),
-    ).decimalSep;
-
-    new ImportSpreadsheetModal(this.app, {
-      allowTabsDestination: true,
-      defaultDecimalSep: defaultDec,
-      onConfirm: ({ baseName, sheets, destination }) => {
-        if (sheets.length === 0) return;
-        if (destination === "new-file") {
-          void this.plugin.createSheetFromWorkbook(
-            {
-              version: 1,
-              activeSheet: sheets[0]?.id,
-              sheets,
-            },
-            this.file?.parent?.path,
-            baseName,
-          );
-          return;
-        }
-        if (!this.store) return;
-        const added = this.store.appendSheets(sheets);
-        if (added.length === 0) return;
-        new Notice(
-          added.length === 1
-            ? t("ntc.impTab", { name: added[0]!.name })
-            : t("ntc.impSheets", { count: added.length }),
-        );
-      },
-    }).open();
-  }
-
-  private async createUniqueVaultEntry(
-    folder: string,
-    baseName: string,
-    ext: string,
-    content: string | Uint8Array,
-  ): Promise<string> {
-    const safeBase = baseName.replace(/[\\/:*?"<>|]/g, "-").trim() || "Export";
-    const prefix = folder && folder !== "/" ? `${folder}/` : "";
-    let candidate = normalizePath(`${prefix}${safeBase}.${ext}`);
-    let counter = 2;
-    while (this.app.vault.getAbstractFileByPath(candidate)) {
-      candidate = normalizePath(`${prefix}${safeBase} ${counter}.${ext}`);
-      counter++;
-    }
-    if (typeof content === "string") {
-      await this.app.vault.create(candidate, content);
-    } else {
-      const copy = new Uint8Array(content.byteLength);
-      copy.set(content);
-      await this.app.vault.createBinary(candidate, copy.buffer);
-    }
-    return candidate;
+    openSheetImportModalAction(
+      this.app,
+      this.plugin,
+      this.file,
+      () => this.store,
+    );
   }
 
   private applyDisplayClasses(): void {
@@ -900,66 +608,15 @@ export class SheetView extends TextFileView {
     result: Extract<ParseWorkbookResult, { ok: false }>,
   ): void {
     if (!this.rootEl) return;
-    this.rootEl.empty();
-
-    const card = this.rootEl.createDiv({ cls: "os-error-card" });
-    const iconEl = card.createDiv({ cls: "os-error-icon" });
-    setIcon(
-      iconEl,
-      result.kind === "legacy-fortunesheet" ? "file-spreadsheet" : "alert-triangle",
-    );
-
-    card.createDiv({
-      cls: "os-error-title",
-      text:
-        result.kind === "legacy-fortunesheet"
-          ? t("err.legacyTitle")
-          : t("err.openTitle"),
+    renderRecoveryView(this.rootEl, result, {
+      registerDomClick: (el, handler) => this.registerDomEvent(el, "click", handler),
+      onConvertLegacy: (raw) => {
+        if (this.file) void convertLegacySheetFile(this.app, this.file, raw);
+      },
+      onReload: () => {
+        void this.reloadFromDisk();
+      },
     });
-    card.createEl("p", {
-      cls: "os-error-message",
-      text: result.message,
-    });
-    card.createEl("p", {
-      cls: "os-error-hint",
-      text: t("err.hint"),
-    });
-
-    const actions = card.createDiv({ cls: "os-error-actions" });
-
-    if (result.kind === "legacy-fortunesheet" && result.raw !== undefined) {
-      const convertBtn = actions.createEl("button", {
-        cls: "mod-cta",
-        text: t("err.convert"),
-      });
-      this.registerDomEvent(convertBtn, "click", () => {
-        void this.convertLegacyCopy(result.raw);
-      });
-    }
-
-    const retryBtn = actions.createEl("button", {
-      text: t("err.reload"),
-    });
-    this.registerDomEvent(retryBtn, "click", () => {
-      void this.reloadFromDisk();
-    });
-  }
-
-  private async convertLegacyCopy(raw: unknown): Promise<void> {
-    if (!this.file) return;
-    const converted = convertLegacyFortuneSheet(raw);
-    const parentPath = this.file.parent?.path ?? "";
-    const targetPath = await this.createUniqueVaultEntry(
-      parentPath,
-      `${this.file.basename} (converted)`,
-      "sheet",
-      serializeWorkbook(converted),
-    );
-    const created = this.app.vault.getAbstractFileByPath(targetPath);
-    if (created) {
-      await this.app.workspace.openLinkText(targetPath, "", true);
-    }
-    new Notice(t("ntc.convCopy", { path: targetPath }));
   }
 
   private async reloadFromDisk(): Promise<void> {

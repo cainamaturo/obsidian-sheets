@@ -8,7 +8,6 @@ const MAX_LINES = 800;
 // Files may shrink (and should be removed once <= 800 lines), never grow.
 const CEILINGS = {
   "src/ui/VirtualGrid.ts": 2560,
-  "src/views/SheetView.ts": 1005,
   "src/ui/SheetToolbar.ts": 893,
 };
 

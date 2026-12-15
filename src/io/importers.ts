@@ -7,7 +7,6 @@ import type { CellData, SheetData } from "../model/types";
 import { parseCsv } from "./csv";
 import { parseOds } from "./import/ods";
 import type {
-  ImportDelimiter,
   ImportFormat,
   ImportOptions,
   ImportResult,
