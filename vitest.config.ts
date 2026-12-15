@@ -5,5 +5,6 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     exclude: ["node_modules", "test/**"],
     environment: "node",
+    fileParallelism: false,
   },
 });
