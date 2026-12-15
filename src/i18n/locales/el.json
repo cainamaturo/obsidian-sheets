@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Συγχώνευση κελιών;",
   "dlg.mergeWarnDesc": "Η συγχώνευση αυτών των κελιών θα διατηρήσει μόνο την επάνω αριστερή τιμή και θα απορρίψει τις υπόλοιπες.",
+  "dlg.diskConflictTitle": "Το υπολογιστικό φύλλο άλλαξε στον δίσκο",
+  "dlg.diskConflictMsg": "Αυτό το αρχείο τροποποιήθηκε εκτός αυτής της προβολής ενώ έχετε μη αποθηκευμένες αλλαγές. Να διατηρηθούν οι αλλαγές σας ή να φορτωθεί η έκδοση του δίσκου;",
+  "dlg.keepLocal": "Διατήρηση των αλλαγών μου",
+  "dlg.loadDisk": "Φόρτωση έκδοσης δίσκου",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

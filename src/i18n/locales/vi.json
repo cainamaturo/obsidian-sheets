@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Gộp ô?",
   "dlg.mergeWarnDesc": "Gộp các ô này sẽ chỉ giữ lại giá trị ở góc trên bên trái và bỏ các giá trị khác.",
+  "dlg.diskConflictTitle": "Bảng tính đã thay đổi trên đĩa",
+  "dlg.diskConflictMsg": "Tệp này đã bị sửa đổi bên ngoài chế độ xem này khi bạn có chỉnh sửa chưa lưu. Giữ chỉnh sửa của bạn hay tải phiên bản từ đĩa?",
+  "dlg.keepLocal": "Giữ chỉnh sửa của tôi",
+  "dlg.loadDisk": "Tải phiên bản trên đĩa",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

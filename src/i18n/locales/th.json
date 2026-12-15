@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "ผสานเซลล์หรือไม่?",
   "dlg.mergeWarnDesc": "การผสานเซลล์เหล่านี้จะเก็บเฉพาะค่าบนซ้ายและละทิ้งค่าอื่นๆ",
+  "dlg.diskConflictTitle": "สเปรดชีตบนดิสก์มีการเปลี่ยนแปลง",
+  "dlg.diskConflictMsg": "ไฟล์นี้ถูกแก้ไขภายนอกมุมมองนี้ขณะที่คุณมีการแก้ไขที่ยังไม่ได้บันทึก ต้องการเก็บการแก้ไขของคุณหรือโหลดเวอร์ชันจากดิสก์?",
+  "dlg.keepLocal": "เก็บการแก้ไขของฉัน",
+  "dlg.loadDisk": "โหลดเวอร์ชันจากดิสก์",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

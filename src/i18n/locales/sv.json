@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Sammanfoga celler?",
   "dlg.mergeWarnDesc": "Att sammanfoga dessa celler behåller endast värdet uppe till vänster och tar bort övriga värden.",
+  "dlg.diskConflictTitle": "Kalkylbladet ändrades på disk",
+  "dlg.diskConflictMsg": "Den här filen ändrades utanför den här vyn medan du har osparade ändringar. Behålla dina ändringar eller ladda versionen från disk?",
+  "dlg.keepLocal": "Behåll mina ändringar",
+  "dlg.loadDisk": "Ladda diskversion",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

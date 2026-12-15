@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Gabungkan sel?",
   "dlg.mergeWarnDesc": "Menggabungkan sel ini hanya mengekalkan nilai kiri atas dan membuang nilai lain.",
+  "dlg.diskConflictTitle": "Hamparan berubah pada cakera",
+  "dlg.diskConflictMsg": "Fail ini diubah suai di luar paparan ini semasa anda mempunyai suntingan belum disimpan. Kekalkan suntingan anda atau muat versi daripada cakera?",
+  "dlg.keepLocal": "Kekalkan suntingan saya",
+  "dlg.loadDisk": "Muat versi cakera",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

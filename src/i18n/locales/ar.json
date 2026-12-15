@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "دمج الخلايا؟",
   "dlg.mergeWarnDesc": "سيؤدي دمج هذه الخلايا إلى الاحتفاظ بالقيمة العلوية اليسرى فقط وتجاهل القيم الأخرى.",
+  "dlg.diskConflictTitle": "تم تغيير جدول البيانات على القرص",
+  "dlg.diskConflictMsg": "تم تعديل هذا الملف خارج هذا العرض أثناء وجود تعديلات غير محفوظة. هل تريد الاحتفاظ بتعديلاتك أم تحميل نسخة القرص؟",
+  "dlg.keepLocal": "الاحتفاظ بتعديلاتي",
+  "dlg.loadDisk": "تحميل نسخة القرص",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

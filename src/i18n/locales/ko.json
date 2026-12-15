@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "셀을 병합하시겠습니까?",
   "dlg.mergeWarnDesc": "이 셀들을 병합하면 왼쪽 위 값만 유지되고 나머지 값은 삭제됩니다.",
+  "dlg.diskConflictTitle": "디스크의 스프레드시트가 변경됨",
+  "dlg.diskConflictMsg": "저장되지 않은 편집 내용이 있는 동안 이 보기 외부에서 파일이 수정되었습니다. 편집 내용을 유지할까요, 디스크 버전을 불러올까요?",
+  "dlg.keepLocal": "내 편집 유지",
+  "dlg.loadDisk": "디스크 버전 불러오기",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

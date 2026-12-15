@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Flet celler?",
   "dlg.mergeWarnDesc": "Fletning af disse celler beholder kun værdien øverst til venstre og kasserer de øvrige værdier.",
+  "dlg.diskConflictTitle": "Regnearket er ændret på disken",
+  "dlg.diskConflictMsg": "Denne fil blev ændret uden for denne visning, mens du har ugemte ændringer. Behold dine ændringer, eller indlæs versionen fra disken?",
+  "dlg.keepLocal": "Behold mine ændringer",
+  "dlg.loadDisk": "Indlæs diskversion",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Объединить ячейки?",
   "dlg.mergeWarnDesc": "Объединение сохранит только значение в левой верхней ячейке и удалит остальные значения.",
+  "dlg.diskConflictTitle": "Таблица изменена на диске",
+  "dlg.diskConflictMsg": "Этот файл был изменён вне этого представления при наличии несохранённых правок. Сохранить ваши правки или загрузить версию с диска?",
+  "dlg.keepLocal": "Оставить мои правки",
+  "dlg.loadDisk": "Загрузить с диска",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

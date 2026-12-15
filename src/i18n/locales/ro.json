@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Îmbinați celulele?",
   "dlg.mergeWarnDesc": "Îmbinarea acestor celule va păstra doar valoarea din stânga sus și va elimina celelalte valori.",
+  "dlg.diskConflictTitle": "Foaia de calcul s-a modificat pe disc",
+  "dlg.diskConflictMsg": "Acest fișier a fost modificat în afara acestei vizualizări în timp ce aveți modificări nesalvate. Păstrați modificările dvs. sau încărcați versiunea de pe disc?",
+  "dlg.keepLocal": "Păstrează modificările mele",
+  "dlg.loadDisk": "Încarcă versiunea de pe disc",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

@@ -16,6 +16,7 @@ import {
   resolveEffectiveCurrency,
   settingsToFormatOptions,
 } from "../settings";
+import { classifyExternalReload } from "../state/externalReload";
 import { type MergeMode, WorkbookStore } from "../state/store";
 import { type ExportFormat } from "../ui/ExportSheetModal";
 import { FindBar } from "../ui/FindBar";
@@ -31,7 +32,11 @@ import { PopoverManager } from "../ui/Popover";
 import { SheetTabs } from "../ui/SheetTabs";
 import { SheetToolbar } from "../ui/SheetToolbar";
 import { VirtualGrid } from "../ui/VirtualGrid";
-import { convertLegacySheetFile, renderRecoveryView } from "./recoveryView";
+import {
+  ExternalChangeModal,
+  convertLegacySheetFile,
+  renderRecoveryView,
+} from "./recoveryView";
 import {
   copySelectionAsMarkdownAction,
   exportSheetToFormatAction,
@@ -60,6 +65,8 @@ export class SheetView extends TextFileView {
   private rootEl: HTMLElement | null = null;
   private readOnly = false;
   private modeActionBtn: HTMLElement | null = null;
+  private conflictModalOpen = false;
+  private pendingDiskData: string | null = null;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -129,11 +136,39 @@ export class SheetView extends TextFileView {
   }
 
   override setViewData(data: string, clear: boolean): void {
-    if (!clear && this.store && data === this.lastSerialized) {
+    const action = classifyExternalReload({
+      clear,
+      hasStore: Boolean(this.store),
+      isDirty: this.store?.isDirty() ?? false,
+      sameAsLastSaved: data === this.lastSerialized,
+    });
+    if (action === "noop") {
+      return;
+    }
+    if (action === "conflict") {
+      this.cancelPendingSave();
+      this.pendingDiskData = data;
+      if (this.conflictModalOpen) return;
+      this.conflictModalOpen = true;
+      new ExternalChangeModal(this.app, (choice) => {
+        this.conflictModalOpen = false;
+        const latestDisk = this.pendingDiskData ?? data;
+        this.pendingDiskData = null;
+        if (choice === "keep") {
+          this.flushNow();
+        } else if (choice === "load") {
+          this.applyDiskData(latestDisk, false);
+        }
+      }).open();
       return;
     }
 
+    this.applyDiskData(data, clear);
+  }
+
+  private applyDiskData(data: string, clear: boolean): void {
     this.cancelPendingSave();
+    this.pendingDiskData = null;
     const parsed = parseWorkbookJson(data);
     if (!parsed.ok) {
       this.canSave = false;
@@ -170,6 +205,8 @@ export class SheetView extends TextFileView {
 
   override clear(): void {
     this.cancelPendingSave();
+    this.pendingDiskData = null;
+    this.conflictModalOpen = false;
     this.canSave = false;
     this.lastSerialized = "";
     this.teardownUI();
@@ -310,6 +347,8 @@ export class SheetView extends TextFileView {
   }
 
   override async onClose(): Promise<void> {
+    this.pendingDiskData = null;
+    this.conflictModalOpen = false;
     this.flushPendingSave();
     this.teardownUI();
     this.teardownStore();

@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Gabungkan sel?",
   "dlg.mergeWarnDesc": "Menggabungkan sel ini hanya akan menyimpan nilai kiri atas dan membuang nilai lainnya.",
+  "dlg.diskConflictTitle": "Spreadsheet berubah di disk",
+  "dlg.diskConflictMsg": "File ini diubah di luar tampilan ini saat Anda memiliki suntingan yang belum disimpan. Pertahankan suntingan Anda atau muat versi dari disk?",
+  "dlg.keepLocal": "Pertahankan suntingan saya",
+  "dlg.loadDisk": "Muat versi disk",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

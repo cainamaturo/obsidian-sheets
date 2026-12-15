@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "ঘরগুলো একত্রিত করবেন?",
   "dlg.mergeWarnDesc": "এই ঘরগুলো একত্রিত করলে কেবল উপরের-বামের মানটি থাকবে এবং বাকি মানগুলো মুছে যাবে।",
+  "dlg.diskConflictTitle": "ডিস্কে স্প্রেডশিট পরিবর্তিত হয়েছে",
+  "dlg.diskConflictMsg": "আপনার অসংরক্ষিত সম্পাদনা থাকা অবস্থায় এই দৃশ্যের বাইরে ফাইলটি পরিবর্তিত হয়েছে। আপনার সম্পাদনা রাখবেন নাকি ডিস্ক থেকে সংস্করণ লোড করবেন?",
+  "dlg.keepLocal": "আমার সম্পাদনা রাখুন",
+  "dlg.loadDisk": "ডিস্ক সংস্করণ লোড করুন",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

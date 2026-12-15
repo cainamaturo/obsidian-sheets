@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Combinar les cel·les?",
   "dlg.mergeWarnDesc": "Combinar aquestes cel·les mantindrà només el valor superior esquerre i descartarà la resta.",
+  "dlg.diskConflictTitle": "El full de càlcul ha canviat al disc",
+  "dlg.diskConflictMsg": "Aquest fitxer s’ha modificat fora d’aquesta vista mentre teníeu edicions sense desar. Voleu mantenir les vostres edicions o carregar la versiò del disc?",
+  "dlg.keepLocal": "Mantén les meves edicions",
+  "dlg.loadDisk": "Carrega la versió del disc",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

@@ -1,4 +1,4 @@
-import { App, Notice, TFile, normalizePath, setIcon } from "obsidian";
+import { App, Modal, Notice, Setting, TFile, normalizePath, setIcon } from "obsidian";
 import { t } from "../i18n/index";
 import { serializeWorkbook } from "../model/document";
 import {
@@ -106,4 +106,52 @@ export async function convertLegacySheetFile(
     await app.workspace.openLinkText(targetPath, "", true);
   }
   new Notice(t("ntc.convCopy", { path: targetPath }));
+}
+
+export class ExternalChangeModal extends Modal {
+  private resolved = false;
+
+  constructor(
+    app: App,
+    private readonly onDecision: (choice: "keep" | "load" | "dismiss") => void,
+  ) {
+    super(app);
+  }
+
+  override onOpen(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    this.setTitle(t("dlg.diskConflictTitle"));
+    contentEl.createEl("p", { text: t("dlg.diskConflictMsg") });
+
+    new Setting(contentEl)
+      .addButton((btn) =>
+        btn
+          .setButtonText(t("dlg.keepLocal"))
+          .setCta()
+          .onClick(() => {
+            this.resolved = true;
+            this.close();
+            this.onDecision("keep");
+          }),
+      )
+      .addButton((btn) =>
+        btn
+          .setButtonText(t("dlg.loadDisk"))
+          .setWarning()
+          .onClick(() => {
+            this.resolved = true;
+            this.close();
+            this.onDecision("load");
+          }),
+      );
+  }
+
+  override onClose(): void {
+    this.contentEl.empty();
+    if (!this.resolved) {
+      this.resolved = true;
+      this.onDecision("dismiss");
+    }
+  }
 }

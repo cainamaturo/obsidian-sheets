@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Cellák egyesítése?",
   "dlg.mergeWarnDesc": "A cellák egyesítése csak a bal felső értéket tartja meg, a többi értéket elveti.",
+  "dlg.diskConflictTitle": "A táblázat módosult a lemezen",
+  "dlg.diskConflictMsg": "Ezt a fájlt ezen a nézeten kívül módosították, miközben mentetlen szerkesztései vannak. Megtartja a szerkesztéseit, vagy betölti a lemezen lévő verziót?",
+  "dlg.keepLocal": "Saját szerkesztések megtartása",
+  "dlg.loadDisk": "Lemezverzió betöltése",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

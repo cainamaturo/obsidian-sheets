@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "合并单元格？",
   "dlg.mergeWarnDesc": "合并这些单元格将仅保留左上角的值，并丢弃其他值。",
+  "dlg.diskConflictTitle": "磁盘上的表格已更改",
+  "dlg.diskConflictMsg": "您在有未保存编辑时，该文件在此视图之外被修改。保留您的编辑还是加载磁盘版本？",
+  "dlg.keepLocal": "保留我的编辑",
+  "dlg.loadDisk": "加载磁盘版本",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Scalić komórki?",
   "dlg.mergeWarnDesc": "Scalenie tych komórek zachowa tylko wartość w lewym górnym rogu i odrzuci pozostałe.",
+  "dlg.diskConflictTitle": "Arkusz zmieniony na dysku",
+  "dlg.diskConflictMsg": "Ten plik został zmodyfikowany poza tym widokiem, gdy masz niezapisane zmiany. Zachować Twoje zmiany czy wczytać wersję z dysku?",
+  "dlg.keepLocal": "Zachowaj moje zmiany",
+  "dlg.loadDisk": "Wczytaj wersję z dysku",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

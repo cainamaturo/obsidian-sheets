@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Unire le celle?",
   "dlg.mergeWarnDesc": "L'unione di queste celle manterrà solo il valore in alto a sinistra e scarterà gli altri.",
+  "dlg.diskConflictTitle": "Foglio modificato su disco",
+  "dlg.diskConflictMsg": "Questo file è stato modificato al di fuori di questa vista mentre avevi modifiche non salvate. Mantenere le tue modifiche o caricare la versione su disco?",
+  "dlg.keepLocal": "Mantieni le mie modifiche",
+  "dlg.loadDisk": "Carica versione su disco",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

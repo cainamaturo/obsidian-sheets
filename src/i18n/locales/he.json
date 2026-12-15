@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "למזג תאים?",
   "dlg.mergeWarnDesc": "מיזוג תאים אלה ישמור רק את הערך העליון-שמאלי וימחק את שאר הערכים.",
+  "dlg.diskConflictTitle": "הגיליון השתנה בדיסק",
+  "dlg.diskConflictMsg": "קובץ זה שונה מחוץ לתצוגה זו בזמן שיש לך עריכות שלא נשמרו. לשמור את העריכות שלך או לטעון את הגרסה מהדיסק?",
+  "dlg.keepLocal": "שמור את העריכות שלי",
+  "dlg.loadDisk": "טען גרסה מהדיסק",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

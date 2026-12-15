@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Yhdistetäänkö solut?",
   "dlg.mergeWarnDesc": "Näiden solujen yhdistäminen säilyttää vain vasemman yläkulman arvon ja hylkää muut arvot.",
+  "dlg.diskConflictTitle": "Taulukko muuttui levyllä",
+  "dlg.diskConflictMsg": "Tätä tiedostoa muokattiin tämän näkymän ulkopuolella, kun sinulla on tallentamattomia muokkauksia. Säilytetäänkö muokkauksesi vai ladataanko levyversio?",
+  "dlg.keepLocal": "Säilytä muokkaukseni",
+  "dlg.loadDisk": "Lataa levyversio",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

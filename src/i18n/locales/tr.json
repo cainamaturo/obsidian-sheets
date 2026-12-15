@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Hücreler birleştirilsin mi?",
   "dlg.mergeWarnDesc": "Bu hücreleri birleştirmek yalnızca sol üstteki değeri korur ve diğer değerleri atar.",
+  "dlg.diskConflictTitle": "E-tablo diskte değişti",
+  "dlg.diskConflictMsg": "Kaydedilmemiş düzenlemeleriniz varken bu dosya bu görünümün dışında değiştirildi. Düzenlemelerinizi koruyun mu yoksa diskteki sürümü mü yükleyin?",
+  "dlg.keepLocal": "Düzenlemelerimi koru",
+  "dlg.loadDisk": "Disk sürümünü yükle",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

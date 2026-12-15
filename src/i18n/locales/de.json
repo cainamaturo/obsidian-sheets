@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Zellen verbinden?",
   "dlg.mergeWarnDesc": "Beim Verbinden bleibt nur der Wert oben links erhalten; alle anderen Werte werden verworfen.",
+  "dlg.diskConflictTitle": "Tabelle auf Datenträger geändert",
+  "dlg.diskConflictMsg": "Diese Datei wurde außerhalb dieser Ansicht geändert, während ungespeicherte Änderungen vorliegen. Eigene Änderungen behalten oder die Version vom Datenträger laden?",
+  "dlg.keepLocal": "Meine Änderungen behalten",
+  "dlg.loadDisk": "Datenträgerversion laden",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

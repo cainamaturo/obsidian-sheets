@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Cellen samenvoegen?",
   "dlg.mergeWarnDesc": "Bij het samenvoegen blijft alleen de waarde linksboven behouden en worden de andere waarden verwijderd.",
+  "dlg.diskConflictTitle": "Werkblad op schijf gewijzigd",
+  "dlg.diskConflictMsg": "Dit bestand is buiten deze weergave gewijzigd terwijl u niet-opgeslagen wijzigingen hebt. Uw wijzigingen behouden of de schijfversie laden?",
+  "dlg.keepLocal": "Mijn wijzigingen behouden",
+  "dlg.loadDisk": "Schijfversie laden",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

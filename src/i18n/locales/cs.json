@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Sloučit buňky?",
   "dlg.mergeWarnDesc": "Sloučení těchto buněk ponechá pouze hodnotu vlevo nahoře a ostatní hodnoty zahodí.",
+  "dlg.diskConflictTitle": "Tabulka byla na disku změněna",
+  "dlg.diskConflictMsg": "Tento soubor byl upraven mimo toto zobrazení, zatímco máte neuložené úpravy. Ponechat vaše úpravy nebo načíst verzi z disku?",
+  "dlg.keepLocal": "Ponechat moje úpravy",
+  "dlg.loadDisk": "Načíst verzi z disku",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

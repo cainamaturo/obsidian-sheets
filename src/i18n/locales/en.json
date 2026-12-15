@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Merge cells?",
   "dlg.mergeWarnDesc": "Merging these cells will keep only the top-left value and discard the other values.",
+  "dlg.diskConflictTitle": "Spreadsheet changed on disk",
+  "dlg.diskConflictMsg": "This file was modified outside this view while you have unsaved edits. Keep your edits or load the version from disk?",
+  "dlg.keepLocal": "Keep my edits",
+  "dlg.loadDisk": "Load disk version",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

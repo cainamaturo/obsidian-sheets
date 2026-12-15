@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "ادغام سلول‌ها؟",
   "dlg.mergeWarnDesc": "ادغام این سلول‌ها فقط مقدار بالا-چپ را نگه می‌دارد و سایر مقادیر را حذف می‌کند.",
+  "dlg.diskConflictTitle": "صفحه‌گسترده در دیسک تغییر کرد",
+  "dlg.diskConflictMsg": "این فایل هنگام داشتن ویرایش‌های ذخیره‌نشده در بیرون از این نما تغییر کرده است. ویرایش‌های خود را نگه می‌دارید یا نسخه دیسک را بارگیری می‌کنید؟",
+  "dlg.keepLocal": "نگه داشتن ویرایش‌های من",
+  "dlg.loadDisk": "بارگیری نسخه دیسک",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }

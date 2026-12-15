@@ -297,6 +297,10 @@
   "ntc.mergeFrozen": "Cannot merge across frozen rows or columns.",
   "dlg.mergeWarnTitle": "Об’єднати клітинки?",
   "dlg.mergeWarnDesc": "Об’єднання збереже лише значення у верхній лівій клітинці та видалить решту значень.",
+  "dlg.diskConflictTitle": "Таблицю змінено на диску",
+  "dlg.diskConflictMsg": "Цей файл було змінено поза цим поданням, поки у вас є незбережені правки. Зберегти ваші правки чи завантажити версію з диска?",
+  "dlg.keepLocal": "Залишити мої правки",
+  "dlg.loadDisk": "Завантажити з диска",
   "view.readMode": "Reading view",
   "view.editMode": "Editing view"
 }
