@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Afficher les boutons + après la dernière ligne et colonne.",
   "set.ui.mob.name": "Afficher la barre mobile",
   "set.ui.mob.desc": "Afficher la barre d'actions tactile sur mobile.",
+  "set.graph.name": "Afficher les feuilles dans le graphique (expérimental)",
+  "set.graph.desc": "Afficher les fichiers .sheet et leurs liens wiki dans les vues graphiques. Repose sur un comportement non documenté d’Obsidian et se désactive silencieusement si indisponible.",
   "set.grp.app": "Apparence",
   "set.strp.name": "Lignes alternées",
   "set.strp.desc": "Nuancer une ligne sur deux selon le thème actif.",

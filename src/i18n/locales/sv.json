@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Visa +-knappar bredvid sista raden och kolumnen.",
   "set.ui.mob.name": "Visa mobilt åtgärdsfält",
   "set.ui.mob.desc": "Visa pekverktygsfältet på mobila enheter.",
+  "set.graph.name": "Visa kalkylblad i grafvyn (experimentell)",
+  "set.graph.desc": "Visa .sheet-filer och deras wikilänkar i grafvyer. Förlitar sig på odokumenterat Obsidian-beteende och stängs av tyst om det inte är tillgängligt.",
   "set.grp.app": "Utseende",
   "set.strp.name": "Växlande radfärg",
   "set.strp.desc": "Skugga varannan rad med temats färg.",

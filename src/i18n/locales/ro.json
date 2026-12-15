@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Afișează butoanele + lângă ultimul rând și coloană.",
   "set.ui.mob.name": "Afișează bara de acțiuni mobilă",
   "set.ui.mob.desc": "Afișează bara tactilă pe dispozitive mobile.",
+  "set.graph.name": "Afișează foile în vizualizarea grafic (experimental)",
+  "set.graph.desc": "Afișează fișierele .sheet și legăturile wiki în vizualizările grafic. Se bazează pe un comportament nedocumentat al Obsidian și se dezactivează silențios dacă nu este disponibil.",
   "set.grp.app": "Aspect",
   "set.strp.name": "Rânduri alternante",
   "set.strp.desc": "Umbrește fiecare al doilea rând cu culoarea temei.",

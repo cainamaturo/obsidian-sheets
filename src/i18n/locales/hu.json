@@ -73,6 +73,8 @@
   "set.ui.add.desc": "+ gombok megjelenítése az utolsó sor és oszlop mellett.",
   "set.ui.mob.name": "Mobil műveletsáv megjelenítése",
   "set.ui.mob.desc": "Érintősáv megjelenítése mobileszközökön.",
+  "set.graph.name": "Táblázatok megjelenítése a gráfnézetben (kísérleti)",
+  "set.graph.desc": "A .sheet fájlok és wikihivatkozásaik megjelenítése a gráfnézetekben. Nem dokumentált Obsidian-viselkedésre támaszkodik, és elérhetetlenség esetén csendben kikapcsol.",
   "set.grp.app": "Megjelenés",
   "set.strp.name": "Váltakozó sorárnyékolás",
   "set.strp.desc": "Minden második sor árnyékolása a téma színével.",

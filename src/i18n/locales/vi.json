@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Hiển thị nút + bên cạnh hàng và cột cuối.",
   "set.ui.mob.name": "Hiện thanh thao tác di động",
   "set.ui.mob.desc": "Hiển thị thanh thao tác chạm trên thiết bị di động.",
+  "set.graph.name": "Hiển thị bảng tính trong chế độ xem đồ thị (thử nghiệm)",
+  "set.graph.desc": "Hiển thị tệp .sheet và liên kết wiki trong chế độ xem đồ thị. Dựa vào hành vi chưa được ghi tài liệu của Obsidian và tự động tắt nếu không khả dụng.",
   "set.grp.app": "Giao diện",
   "set.strp.name": "Tô màu xen kẽ hàng",
   "set.strp.desc": "Tô nền xen kẽ từng hàng theo màu giao diện.",

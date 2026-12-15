@@ -73,6 +73,8 @@
   "set.ui.add.desc": "在最后一行和最后一列旁显示 + 按钮。",
   "set.ui.mob.name": "显示移动端操作栏",
   "set.ui.mob.desc": "在移动设备上显示触控操作栏。",
+  "set.graph.name": "在关系图谱中显示表格（实验性）",
+  "set.graph.desc": "在关系图谱中显示 .sheet 文件及其双链。依赖未公开的 Obsidian 行为，不可用时会静默降级。",
   "set.grp.app": "外观",
   "set.strp.name": "隔行变色",
   "set.strp.desc": "使用主题表格配色交替着色行背景。",

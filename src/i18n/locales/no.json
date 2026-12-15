@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Vis +-knapper ved siste rad og kolonne.",
   "set.ui.mob.name": "Vis mobil handlingslinje",
   "set.ui.mob.desc": "Vis berøringslinjen på mobile enheter.",
+  "set.graph.name": "Vis regneark i grafvisning (eksperimentell)",
+  "set.graph.desc": "Vis .sheet-filer og deres wikilenker i grafvisninger. Avhenger av udokumentert Obsidian-atferd og deaktiveres stille hvis utilgjengelig.",
   "set.grp.app": "Utseende",
   "set.strp.name": "Vekslende radskygging",
   "set.strp.desc": "Skygg annenhver rad med temafargen.",

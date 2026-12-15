@@ -73,6 +73,8 @@
   "set.ui.add.desc": "+-Schaltflächen neben letzter Zeile und Spalte anzeigen.",
   "set.ui.mob.name": "Mobile Aktionsleiste anzeigen",
   "set.ui.mob.desc": "Touch-Aktionsleiste auf Mobilgeräten anzeigen.",
+  "set.graph.name": "Tabellen in der Graph-Ansicht anzeigen (experimentell)",
+  "set.graph.desc": ".sheet-Dateien und ihre Wikilinks in Graph-Ansichten anzeigen. Basiert auf undokumentiertem Obsidian-Verhalten und fällt bei Nichtverfügbarkeit still zurück.",
   "set.grp.app": "Erscheinungsbild",
   "set.strp.name": "Abwechselnde Zeilenfarben",
   "set.strp.desc": "Jede zweite Zeile mit der Tabellenfarbe des Themes schattieren.",

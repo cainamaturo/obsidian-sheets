@@ -38,6 +38,7 @@ export interface SheetsSettings {
   showRowHeaders: boolean;
   showAddButtons: boolean;
   showMobileBar: boolean;
+  enableGraphView: boolean;
   // Appearance & I/O
   stripedRows: boolean;
   rowDensity: RowDensity;
@@ -65,6 +66,7 @@ export const DEFAULT_SETTINGS: SheetsSettings = {
   showRowHeaders: true,
   showAddButtons: true,
   showMobileBar: true,
+  enableGraphView: true,
   stripedRows: false,
   rowDensity: "comfortable",
   csvDelimiter: "auto",
@@ -330,15 +332,26 @@ export class SheetsSettingTab extends PluginSettingTab {
         type: "group",
         id: "interface",
         heading: t("set.grp.ui"),
-        items: UI_VISIBILITY_ITEMS.map((item) => ({
-          name: t(item.nameKey),
-          desc: t(item.descKey),
-          control: {
-            type: "toggle" as const,
-            key: item.key,
-            defaultValue: DEFAULT_SETTINGS[item.key],
+        items: [
+          ...UI_VISIBILITY_ITEMS.map((item) => ({
+            name: t(item.nameKey),
+            desc: t(item.descKey),
+            control: {
+              type: "toggle" as const,
+              key: item.key,
+              defaultValue: DEFAULT_SETTINGS[item.key],
+            },
+          })),
+          {
+            name: t("set.graph.name"),
+            desc: t("set.graph.desc"),
+            control: {
+              type: "toggle",
+              key: "enableGraphView",
+              defaultValue: DEFAULT_SETTINGS.enableGraphView,
+            },
           },
-        })),
+        ],
       },
       {
         type: "group",

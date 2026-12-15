@@ -73,6 +73,8 @@
   "set.ui.add.desc": "+-knoppen naast de laatste rij en kolom tonen.",
   "set.ui.mob.name": "Mobiele actiebalk tonen",
   "set.ui.mob.desc": "Aanraakwerkbalk op mobiele apparaten tonen.",
+  "set.graph.name": "Bladen tonen in grafiekweergave (experimenteel)",
+  "set.graph.desc": "Toon .sheet-bestanden en hun wikilinks in grafiekweergaven. Berust op ongedocumenteerd Obsidian-gedrag en valt stil uit indien niet beschikbaar.",
   "set.grp.app": "Weergave",
   "set.strp.name": "Afwisselende rijkleuren",
   "set.strp.desc": "Elke tweede rij arceren met de themakleur.",

@@ -73,6 +73,8 @@
   "set.ui.add.desc": "最後の行と列の横に＋ボタンを表示します。",
   "set.ui.mob.name": "モバイル操作バーを表示",
   "set.ui.mob.desc": "モバイル端末でタッチ操作バーを表示します。",
+  "set.graph.name": "グラフビューにシートを表示（試験的）",
+  "set.graph.desc": "グラフビューに .sheet ファイルと Wikilink を表示します。非公開の Obsidian の挙動に依存し、利用できない場合は静かに無効化されます。",
   "set.grp.app": "外観",
   "set.strp.name": "行の交互背景色",
   "set.strp.desc": "テーマのテーブル色を使って1行おきに背景色を付けます。",

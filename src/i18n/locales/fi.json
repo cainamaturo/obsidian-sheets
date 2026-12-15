@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Näytä +-painikkeet viimeisen rivin ja sarakkeen vieressä.",
   "set.ui.mob.name": "Näytä mobiilitoimintopalkki",
   "set.ui.mob.desc": "Näytä kosketuspalkki mobiililaitteissa.",
+  "set.graph.name": "Näytä taulukot graafinäkymässä (kokeellinen)",
+  "set.graph.desc": "Näytä .sheet-tiedostot ja niiden wikilinkit graafinäkymissä. Perustuu dokumentoimattomaan Obsidian-käyttäytymiseen ja poistuu käytöstä äänettömästi, jos se ei ole saatavilla.",
   "set.grp.app": "Ulkoasu",
   "set.strp.name": "Vuorotteleva riviväritys",
   "set.strp.desc": "Varjosta joka toinen rivi teeman värillä.",

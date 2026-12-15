@@ -5,7 +5,6 @@ import {
   getGraphInternals,
   type GraphDataEngineLike,
   type GraphDataPayload,
-  type GraphNodeEntry,
   type GraphOptionsLike,
   type GraphRendererLike,
 } from "../obsidian/internals";

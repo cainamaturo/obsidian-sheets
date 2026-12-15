@@ -38,6 +38,7 @@ import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
 
 export default class SheetsPlugin extends Plugin {
   override settings: SheetsSettings = Object.assign({}, DEFAULT_SETTINGS);
+  private graphSync: SheetGraphSync | null = null;
   readonly exchangeRates = new ExchangeRateService(
     () => this.settings.enableLiveExchangeRates,
     () => this.settings.exchangeRateCache,
@@ -280,8 +281,20 @@ export default class SheetsPlugin extends Plugin {
       }),
     );
 
-    this.addChild(new SheetGraphSync(this.app));
+    this.syncGraphViewIntegration();
     this.addSettingTab(new SheetsSettingTab(this.app, this));
+  }
+
+  private syncGraphViewIntegration(): void {
+    if (this.settings.enableGraphView) {
+      if (!this.graphSync) {
+        this.graphSync = new SheetGraphSync(this.app);
+        this.addChild(this.graphSync);
+      }
+    } else if (this.graphSync) {
+      this.removeChild(this.graphSync);
+      this.graphSync = null;
+    }
   }
 
   async loadSettings(): Promise<void> {
@@ -296,6 +309,7 @@ export default class SheetsPlugin extends Plugin {
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
     await this.syncLocale();
+    this.syncGraphViewIntegration();
     this.app.workspace.iterateAllLeaves((leaf) => {
       if (leaf.view instanceof SheetView) {
         leaf.view.onSettingsChanged();

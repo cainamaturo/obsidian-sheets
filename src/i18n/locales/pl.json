@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Wyświetlaj przyciski + obok ostatniego wiersza i kolumny.",
   "set.ui.mob.name": "Pokaż mobilny pasek akcji",
   "set.ui.mob.desc": "Wyświetlaj dotykowy pasek akcji na urządzeniach mobilnych.",
+  "set.graph.name": "Pokaż arkusze w widoku grafu (eksperymentalne)",
+  "set.graph.desc": "Wyświetlaj pliki .sheet i ich wikilinki w widokach grafu. Opiera się na nieudokumentowanym zachowaniu Obsidiana i wyłącza się po cichu w razie niedostępności.",
   "set.grp.app": "Wygląd",
   "set.strp.name": "Naprzemienne cieniowanie wierszy",
   "set.strp.desc": "Cieniuj co drugi wiersz kolorem z motywu.",

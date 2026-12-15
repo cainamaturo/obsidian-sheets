@@ -73,6 +73,8 @@
   "set.ui.add.desc": "在最後一列與最後一欄旁顯示 + 按鈕。",
   "set.ui.mob.name": "顯示行動操作列",
   "set.ui.mob.desc": "在行動裝置上顯示觸控操作列。",
+  "set.graph.name": "在關聯圖中顯示試算表（實驗性）",
+  "set.graph.desc": "在關聯圖中顯示 .sheet 檔案及其雙向連結。依賴未公開的 Obsidian 行為，無法使用時會靜默降級。",
   "set.grp.app": "外觀",
   "set.strp.name": "交錯列底色",
   "set.strp.desc": "使用主題配色為偶數列套用底色。",

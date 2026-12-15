@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Tampilkan tombol + di sebelah baris dan kolom terakhir.",
   "set.ui.mob.name": "Tampilkan bilah aksi seluler",
   "set.ui.mob.desc": "Tampilkan bilah sentuh di perangkat seluler.",
+  "set.graph.name": "Tampilkan lembar di tampilan grafik (eksperimental)",
+  "set.graph.desc": "Tampilkan file .sheet dan tautan wikinya di tampilan grafik. Bergantung pada perilaku Obsidian yang tidak terdokumentasi dan berhenti diam-diam jika tidak tersedia.",
   "set.grp.app": "Tampilan",
   "set.strp.name": "Warna baris bergantian",
   "set.strp.desc": "Beri bayangan setiap baris kedua sesuai tema.",

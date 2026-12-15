@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Mostra botons + al costat de l'última fila i columna.",
   "set.ui.mob.name": "Mostra la barra d'accions mòbil",
   "set.ui.mob.desc": "Mostra la barra tàctil en dispositius mòbils.",
+  "set.graph.name": "Mostra els fulls a la vista de gràfic (experimental)",
+  "set.graph.desc": "Mostra els fitxers .sheet i els seus wikienllaços a les vistes de gràfic. Depèn d’un comportament no documentat d’Obsidian i es desactiva en silenci si no està disponible.",
   "set.grp.app": "Aparença",
   "set.strp.name": "Ombrejat altern de files",
   "set.strp.desc": "Alterna l'ombrejat de les files amb el color del tema.",

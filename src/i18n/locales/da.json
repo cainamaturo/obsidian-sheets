@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Vis +-knapper ved sidste række og kolonne.",
   "set.ui.mob.name": "Vis mobil handlingslinje",
   "set.ui.mob.desc": "Vis touch-handlingslinjen på mobilenheder.",
+  "set.graph.name": "Vis regneark i grafvisning (eksperimentel)",
+  "set.graph.desc": "Vis .sheet-filer og deres wikilinks i grafvisninger. Afhænger af udokumenteret Obsidian-adfærd og deaktiveres lydløst, hvis det ikke er tilgængeligt.",
   "set.grp.app": "Udseende",
   "set.strp.name": "Skiftende rækkefarve",
   "set.strp.desc": "Skyg hver anden række med temafarven.",

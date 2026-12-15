@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Son satır ve sütunun yanında + düğmelerini göster.",
   "set.ui.mob.name": "Mobil işlem çubuğunu göster",
   "set.ui.mob.desc": "Mobil cihazlarda dokunmatik işlem çubuğunu göster.",
+  "set.graph.name": "Grafik görünümünde tabloları göster (deneysel)",
+  "set.graph.desc": ".sheet dosyalarını ve wikibağlantılarını grafik görünümlerinde göster. Belgelenmemiş Obsidian davranışına dayanır ve kullanılamadığında sessizce devre dışı kalır.",
   "set.grp.app": "Görünüm",
   "set.strp.name": "Alternatif satır gölgelendirme",
   "set.strp.desc": "Her ikinci satırı tema rengiyle gölgelendir.",

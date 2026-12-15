@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Paparkan butang + bersebelahan baris dan lajur terakhir.",
   "set.ui.mob.name": "Tunjukkan bar tindakan mudah alih",
   "set.ui.mob.desc": "Paparkan bar sentuh pada peranti mudah alih.",
+  "set.graph.name": "Papar helaian dalam paparan graf (percubaan)",
+  "set.graph.desc": "Papar fail .sheet dan pautan wiki dalam paparan graf. Bergantung pada tingkah laku Obsidian yang tidak didokumentasikan dan dilumpuhkan secara senyap jika tiada.",
   "set.grp.app": "Penampilan",
   "set.strp.name": "Lorekan baris berselang",
   "set.strp.desc": "Lorekkan setiap baris kedua mengikut tema.",

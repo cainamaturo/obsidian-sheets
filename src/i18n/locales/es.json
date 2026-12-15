@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Mostrar botones + junto a la última fila y columna.",
   "set.ui.mob.name": "Mostrar barra de acciones móvil",
   "set.ui.mob.desc": "Mostrar la barra táctil en dispositivos móviles.",
+  "set.graph.name": "Mostrar hojas en la vista de grafo (experimental)",
+  "set.graph.desc": "Mostrar archivos .sheet y sus wikienlaces en las vistas de grafo. Depende de un comportamiento no documentado de Obsidian y se desactiva en silencio si no está disponible.",
   "set.grp.app": "Apariencia",
   "set.strp.name": "Sombreado de filas alternas",
   "set.strp.desc": "Alternar el sombreado de las filas con el color de tu tema.",

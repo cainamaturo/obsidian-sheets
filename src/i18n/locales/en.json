@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Display + buttons next to the last row and column headers.",
   "set.ui.mob.name": "Show mobile action bar",
   "set.ui.mob.desc": "Display the touch action bar on mobile devices.",
+  "set.graph.name": "Show sheets in graph view (experimental)",
+  "set.graph.desc": "Display .sheet files and their wikilinks in graph views. Relies on undocumented Obsidian behavior and degrades silently if unavailable.",
   "set.grp.app": "Appearance",
   "set.strp.name": "Alternating row shading",
   "set.strp.desc": "Shade every second row using your theme's alternating table color.",

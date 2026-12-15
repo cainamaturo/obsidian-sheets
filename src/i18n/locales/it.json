@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Mostra i pulsanti + accanto all'ultima riga e colonna.",
   "set.ui.mob.name": "Mostra barra azioni mobile",
   "set.ui.mob.desc": "Mostra la barra touch su dispositivi mobili.",
+  "set.graph.name": "Mostra fogli nella vista grafo (sperimentale)",
+  "set.graph.desc": "Mostra i file .sheet e i relativi wikilink nelle viste grafo. Si basa su comportamenti non documentati di Obsidian e si disattiva silenziosamente se non disponibile.",
   "set.grp.app": "Aspetto",
   "set.strp.name": "Righe alternate",
   "set.strp.desc": "Sfuma una riga sì e una no usando il tema attivo.",

@@ -73,6 +73,8 @@
   "set.ui.add.desc": "Zobrazit tlačítka + u posledního řádku a sloupce.",
   "set.ui.mob.name": "Zobrazit mobilní lištu akcí",
   "set.ui.mob.desc": "Zobrazit dotykovou lištu na mobilních zařízeních.",
+  "set.graph.name": "Zobrazit tabulky v zobrazení grafu (experimentální)",
+  "set.graph.desc": "Zobrazit soubory .sheet a jejich wikiodkazy v zobrazeních grafu. Spoléhá na nedokumentované chování Obsidianu a při nedostupnosti se tiše vypne.",
   "set.grp.app": "Vzhled",
   "set.strp.name": "Střídavé stínování řádků",
   "set.strp.desc": "Stínovat každý druhý řádek barvou motivu.",
