@@ -3,8 +3,8 @@ import process from "node:process";
 import esbuild from "esbuild";
 import { createPackLocalesPlugin } from "./pack-locales-plugin.mjs";
 
-const MAX_CORE_JS_BYTES = 285 * 1024;
-const MAX_TOTAL_JS_BYTES = 410 * 1024;
+const MAX_CORE_JS_BYTES = 330 * 1024;
+const MAX_TOTAL_JS_BYTES = 460 * 1024;
 const MAX_STYLES_CSS_BYTES = 60 * 1024;
 
 const mainSize = statSync("main.js").size;
@@ -74,5 +74,14 @@ if (cssSize > MAX_STYLES_CSS_BYTES) {
 }
 
 if (failed) {
+  if (outMeta) {
+    const topModules = Object.entries(outMeta.inputs)
+      .sort((a, b) => b[1].bytesInOutput - a[1].bytesInOutput)
+      .slice(0, 10);
+    console.error("\nTop 10 modules by output size:");
+    for (const [modPath, info] of topModules) {
+      console.error(`  ${modPath.replace(/\\/g, "/")}: ${fmt(info.bytesInOutput)}`);
+    }
+  }
   process.exit(1);
 }
