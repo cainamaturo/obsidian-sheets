@@ -1,8 +1,5 @@
-import {
-  resolveEffectiveFormat,
-  type FormatOptions,
-} from "../format/formatter";
-import { parseCellInput, type ParseInputOptions } from "../format/parser";
+import { type FormatOptions } from "../format/formatter";
+import { type ParseInputOptions } from "../format/parser";
 import { compareValues } from "../formula/functions";
 import {
   FormulaEngine,
@@ -17,7 +14,6 @@ import {
 } from "../formula/refs";
 import {
   UndoHistory,
-  type CellDelta,
   type SelectionSnapshot,
 } from "../history/history";
 import {
@@ -29,7 +25,6 @@ import {
 } from "../model/address";
 import {
   cleanCellData,
-  cleanCellStyle,
   cloneWorkbook,
   createEmptySheet,
   getActiveSheet,
@@ -59,10 +54,8 @@ import {
   serializeSheetMerges,
 } from "../model/merges";
 import {
-  type BorderEdge,
   type BorderStyleKind,
   type CellAlign,
-  type CellBorders,
   type CellCoord,
   type CellData,
   type CellFormat,
@@ -74,6 +67,9 @@ import {
   type WorkbookData,
 } from "../model/types";
 import type { StoreContext } from "./context";
+import * as cellOps from "./ops/cells";
+import * as clipboardOps from "./ops/clipboard";
+import { clamp, cloneCell } from "./ops/helpers";
 import * as queryOps from "./ops/query";
 import * as selectionOps from "./ops/selection";
 import type {
@@ -271,82 +267,11 @@ export class WorkbookStore {
     rawInput: string,
     parseOpts?: ParseInputOptions,
   ): void {
-    const sheet = this.getActiveSheet();
-    const beforeSel = this.captureSelection();
-    const prev = cloneCell(getCell(sheet, row, col));
-    const parsed = parseCellInput(rawInput, parseOpts);
-
-    let nextStyle = prev?.s ? { ...prev.s } : undefined;
-    const colMeta = getColumnMeta(sheet, col);
-    if (
-      parsed.inferredFormat &&
-      !nextStyle?.format &&
-      !colMeta?.format
-    ) {
-      nextStyle = { ...(nextStyle ?? {}), format: parsed.inferredFormat };
-    }
-
-    const next = cleanCellData({
-      v: parsed.v,
-      f: parsed.f,
-      s: nextStyle,
-    });
-
-    if (cellsEqual(prev, next)) return;
-
-    setCell(sheet, row, col, next);
-    const afterSel = this.captureSelection();
-    this.history.push({
-      kind: "cells",
-      deltas: [{ sheetId: sheet.id, row, col, before: prev, after: cloneCell(next) }],
-      beforeSelection: beforeSel,
-      afterSelection: afterSel,
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, [
-      { sheetId: sheet.id, row, col },
-    ]);
-    this.emit({ type: "cells", affectedCells: affected });
+    cellOps.setCellRaw(this.ctx, row, col, rawInput, parseOpts);
   }
 
   clearRange(range?: CellRange, opts?: { clearStyles?: boolean }): void {
-    const sheet = this.getActiveSheet();
-    const norm = normalizeRange(range ?? this.selection);
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-
-    for (let r = norm.start.row; r <= norm.end.row; r++) {
-      for (let c = norm.start.col; c <= norm.end.col; c++) {
-        const prev = cloneCell(getCell(sheet, r, c));
-        if (!prev) continue;
-        const next = opts?.clearStyles
-          ? undefined
-          : cleanCellData({ s: prev.s });
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, r, c, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: r,
-          col: c,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: r, col: c });
-      }
-    }
-
-    if (deltas.length === 0) return;
-
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, changed);
-    this.emit({ type: "cells", affectedCells: affected });
+    cellOps.clearRange(this.ctx, range, opts);
   }
 
   updateRangeStyle(
@@ -357,46 +282,7 @@ export class WorkbookStore {
     ) => CellStyle | undefined,
     range?: CellRange,
   ): void {
-    const sheet = this.getActiveSheet();
-    const norm = normalizeRange(range ?? this.selection);
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-
-    for (let r = norm.start.row; r <= norm.end.row; r++) {
-      for (let c = norm.start.col; c <= norm.end.col; c++) {
-        const prev = cloneCell(getCell(sheet, r, c));
-        const nextStyle = cleanCellStyle(
-          updater(prev?.s ? { ...prev.s } : undefined, r, c),
-        );
-        const next = cleanCellData({
-          v: prev?.v,
-          f: prev?.f,
-          s: nextStyle,
-        });
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, r, c, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: r,
-          col: c,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: r, col: c });
-      }
-    }
-
-    if (deltas.length === 0) return;
-
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    this.emit({ type: "cells", affectedCells: changed });
+    cellOps.updateRangeStyle(this.ctx, updater, range);
   }
 
   adjustRangeDecimals(
@@ -404,34 +290,7 @@ export class WorkbookStore {
     defaultDecimals: number,
     range?: CellRange,
   ): void {
-    const sheet = this.getActiveSheet();
-    this.updateRangeStyle((s, r, c) => {
-      const effective = resolveEffectiveFormat(s, getColumnMeta(sheet, c));
-      const fmtType = effective?.type ?? "auto";
-      if (fmtType === "date" || fmtType === "text") {
-        return s;
-      }
-      let cur: number;
-      if (effective?.decimals !== undefined) {
-        cur = effective.decimals;
-      } else if (fmtType === "percent") {
-        cur = 1;
-      } else if (fmtType === "currency" || fmtType === "number") {
-        cur = defaultDecimals;
-      } else {
-        const val = this.getEvaluatedValue(r, c, sheet);
-        if (typeof val === "number" && Number.isFinite(val)) {
-          const norm = Number(val.toFixed(6)).toString();
-          const dot = norm.indexOf(".");
-          cur = dot >= 0 ? norm.length - dot - 1 : 0;
-        } else {
-          cur = defaultDecimals;
-        }
-      }
-      const next = delta < 0 ? Math.max(0, cur - 1) : Math.min(6, cur + 1);
-      const base: CellFormat = effective ? { ...effective } : { type: "auto" };
-      return { ...(s ?? {}), format: { ...base, decimals: next } };
-    }, range);
+    cellOps.adjustRangeDecimals(this.ctx, delta, defaultDecimals, range);
   }
 
   applyRangeBorders(
@@ -440,108 +299,11 @@ export class WorkbookStore {
     color?: ColorValue,
     range?: CellRange,
   ): void {
-    const sheet = this.getActiveSheet();
-    const norm = normalizeRange(range ?? this.selection);
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-    const edge: BorderEdge = color ? { style, color } : { style };
-
-    for (let r = norm.start.row; r <= norm.end.row; r++) {
-      for (let c = norm.start.col; c <= norm.end.col; c++) {
-        const prev = cloneCell(getCell(sheet, r, c));
-        const curBorders: CellBorders = prev?.s?.borders
-          ? { ...prev.s.borders }
-          : {};
-        let nextBorders: CellBorders | undefined = curBorders;
-
-        if (preset === "clear") {
-          nextBorders = undefined;
-        } else {
-          const isTop = r === norm.start.row;
-          const isBottom = r === norm.end.row;
-          const isLeft = c === norm.start.col;
-          const isRight = c === norm.end.col;
-
-          if (preset === "all") {
-            curBorders.top = { ...edge };
-            curBorders.right = { ...edge };
-            curBorders.bottom = { ...edge };
-            curBorders.left = { ...edge };
-          } else if (preset === "outer") {
-            if (isTop) curBorders.top = { ...edge };
-            if (isBottom) curBorders.bottom = { ...edge };
-            if (isLeft) curBorders.left = { ...edge };
-            if (isRight) curBorders.right = { ...edge };
-          } else if (preset === "inner") {
-            if (!isTop) curBorders.top = { ...edge };
-            if (!isBottom) curBorders.bottom = { ...edge };
-            if (!isLeft) curBorders.left = { ...edge };
-            if (!isRight) curBorders.right = { ...edge };
-          } else if (preset === "horizontal") {
-            if (!isTop) curBorders.top = { ...edge };
-            if (!isBottom) curBorders.bottom = { ...edge };
-          } else if (preset === "vertical") {
-            if (!isLeft) curBorders.left = { ...edge };
-            if (!isRight) curBorders.right = { ...edge };
-          } else if (preset === "top" && isTop) {
-            curBorders.top = { ...edge };
-          } else if (preset === "bottom" && isBottom) {
-            curBorders.bottom = { ...edge };
-          } else if (preset === "left" && isLeft) {
-            curBorders.left = { ...edge };
-          } else if (preset === "right" && isRight) {
-            curBorders.right = { ...edge };
-          }
-        }
-
-        const baseStyle = prev?.s ? { ...prev.s } : {};
-        if (nextBorders) baseStyle.borders = nextBorders;
-        else delete baseStyle.borders;
-        const nextStyle = cleanCellStyle(baseStyle);
-        const next = cleanCellData({
-          v: prev?.v,
-          f: prev?.f,
-          s: nextStyle,
-        });
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, r, c, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: r,
-          col: c,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: r, col: c });
-      }
-    }
-
-    if (deltas.length === 0) return;
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    this.emit({ type: "cells", affectedCells: changed });
+    cellOps.applyRangeBorders(this.ctx, preset, style, color, range);
   }
 
   copyRange(range?: CellRange): InternalClipboardBlock {
-    const sheet = this.getActiveSheet();
-    const norm = normalizeRange(range ?? this.selection);
-    const rows = norm.end.row - norm.start.row + 1;
-    const cols = norm.end.col - norm.start.col + 1;
-    const cells: Array<Array<CellData | undefined>> = [];
-    for (let r = 0; r < rows; r++) {
-      const rowCells: Array<CellData | undefined> = [];
-      for (let c = 0; c < cols; c++) {
-        rowCells.push(cloneCell(getCell(sheet, norm.start.row + r, norm.start.col + c)));
-      }
-      cells.push(rowCells);
-    }
-    return { rows, cols, cells };
+    return clipboardOps.copyRange(this.ctx, range);
   }
 
   pasteInternalBlock(
@@ -549,127 +311,11 @@ export class WorkbookStore {
     block: InternalClipboardBlock,
     sourceOrigin: CellCoord,
   ): void {
-    const sheet = this.getActiveSheet();
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-    const deltaRow = targetStart.row - sourceOrigin.row;
-    const deltaCol = targetStart.col - sourceOrigin.col;
-
-    const endRow = Math.min(MAX_ROWS - 1, targetStart.row + block.rows - 1);
-    const endCol = Math.min(MAX_COLS - 1, targetStart.col + block.cols - 1);
-    const grew = endRow >= sheet.rowCount || endCol >= sheet.colCount;
-
-    for (let r = 0; r < block.rows; r++) {
-      const destR = targetStart.row + r;
-      if (destR >= MAX_ROWS) break;
-      for (let c = 0; c < block.cols; c++) {
-        const destC = targetStart.col + c;
-        if (destC >= MAX_COLS) break;
-        const srcCell = block.cells[r]?.[c];
-        const prev = cloneCell(getCell(sheet, destR, destC));
-        let next: CellData | undefined;
-        if (srcCell) {
-          next = cloneCell(srcCell);
-          if (next?.f) {
-            next.f = shiftFormulaReferences(next.f, deltaRow, deltaCol);
-          }
-          next = cleanCellData(next);
-        }
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, destR, destC, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: destR,
-          col: destC,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: destR, col: destC });
-      }
-    }
-
-    if (deltas.length === 0) return;
-
-    this.selection = {
-      start: { ...targetStart },
-      end: { row: endRow, col: endCol },
-    };
-    this.activeCell = { ...targetStart };
-
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, changed);
-    this.emit({ type: grew ? "structure" : "cells", affectedCells: affected });
+    clipboardOps.pasteInternalBlock(this.ctx, targetStart, block, sourceOrigin);
   }
 
   pasteTextMatrix(targetStart: CellCoord, matrix: string[][]): void {
-    if (matrix.length === 0) return;
-    const sheet = this.getActiveSheet();
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-
-    let maxR = targetStart.row;
-    let maxC = targetStart.col;
-    const prevRows = sheet.rowCount;
-    const prevCols = sheet.colCount;
-
-    for (let r = 0; r < matrix.length; r++) {
-      const destR = targetStart.row + r;
-      if (destR >= MAX_ROWS) break;
-      const rowData = matrix[r]!;
-      for (let c = 0; c < rowData.length; c++) {
-        const destC = targetStart.col + c;
-        if (destC >= MAX_COLS) break;
-        if (destR > maxR) maxR = destR;
-        if (destC > maxC) maxC = destC;
-
-        const prev = cloneCell(getCell(sheet, destR, destC));
-        const parsed = parseCellInput(rowData[c] ?? "");
-        const colMeta = getColumnMeta(sheet, destC);
-        let style = prev?.s ? { ...prev.s } : undefined;
-        if (parsed.inferredFormat && !style?.format && !colMeta?.format) {
-          style = { ...(style ?? {}), format: parsed.inferredFormat };
-        }
-        const next = cleanCellData({
-          v: parsed.v,
-          f: parsed.f,
-          s: style,
-        });
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, destR, destC, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: destR,
-          col: destC,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: destR, col: destC });
-      }
-    }
-
-    if (deltas.length === 0) return;
-
-    this.activeCell = { ...targetStart };
-    this.selection = { start: { ...targetStart }, end: { row: maxR, col: maxC } };
-
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, changed);
-    const grew = sheet.rowCount !== prevRows || sheet.colCount !== prevCols;
-    this.emit({ type: grew ? "structure" : "cells", affectedCells: affected });
+    clipboardOps.pasteTextMatrix(this.ctx, targetStart, matrix);
   }
 
   /**
@@ -677,106 +323,7 @@ export class WorkbookStore {
    * Shifts relative formula references and detects linear numeric progressions.
    */
   fillRange(sourceRange: CellRange, targetRange: CellRange): void {
-    const sheet = this.getActiveSheet();
-    const src = normalizeRange(sourceRange);
-    const tgt = normalizeRange(targetRange);
-    const srcRows = src.end.row - src.start.row + 1;
-    const srcCols = src.end.col - src.start.col + 1;
-
-    const beforeSel = this.captureSelection();
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-
-    const verticalFill =
-      tgt.start.col === src.start.col && tgt.end.col === src.end.col;
-    const horizontalFill =
-      tgt.start.row === src.start.row && tgt.end.row === src.end.row;
-
-    for (let r = tgt.start.row; r <= tgt.end.row; r++) {
-      for (let c = tgt.start.col; c <= tgt.end.col; c++) {
-        // Skip source cells themselves
-        if (
-          r >= src.start.row &&
-          r <= src.end.row &&
-          c >= src.start.col &&
-          c <= src.end.col
-        ) {
-          continue;
-        }
-
-        const relR = mod(r - src.start.row, srcRows);
-        const relC = mod(c - src.start.col, srcCols);
-        const origR = src.start.row + relR;
-        const origC = src.start.col + relC;
-        const srcCell = getCell(sheet, origR, origC);
-
-        const prev = cloneCell(getCell(sheet, r, c));
-        let next: CellData | undefined;
-
-        if (srcCell?.f) {
-          next = cleanCellData({
-            f: shiftFormulaReferences(srcCell.f, r - origR, c - origC),
-            s: srcCell.s ? { ...srcCell.s } : undefined,
-          });
-        } else if (verticalFill && srcRows >= 2) {
-          const step = detectNumericStep(
-            Array.from({ length: srcRows }, (_, i) =>
-              getCell(sheet, src.start.row + i, c),
-            ),
-          );
-          const baseVal = getCell(sheet, src.start.row, c)?.v;
-          if (step !== null && typeof baseVal === "number") {
-            next = cleanCellData({
-              v: baseVal + step * (r - src.start.row),
-              s: srcCell?.s ? { ...srcCell.s } : undefined,
-            });
-          } else {
-            next = cloneCell(srcCell);
-          }
-        } else if (horizontalFill && srcCols >= 2) {
-          const step = detectNumericStep(
-            Array.from({ length: srcCols }, (_, i) =>
-              getCell(sheet, r, src.start.col + i),
-            ),
-          );
-          const baseVal = getCell(sheet, r, src.start.col)?.v;
-          if (step !== null && typeof baseVal === "number") {
-            next = cleanCellData({
-              v: baseVal + step * (c - src.start.col),
-              s: srcCell?.s ? { ...srcCell.s } : undefined,
-            });
-          } else {
-            next = cloneCell(srcCell);
-          }
-        } else {
-          next = cloneCell(srcCell);
-        }
-
-        if (cellsEqual(prev, next)) continue;
-        setCell(sheet, r, c, next);
-        deltas.push({
-          sheetId: sheet.id,
-          row: r,
-          col: c,
-          before: prev,
-          after: cloneCell(next),
-        });
-        changed.push({ sheetId: sheet.id, row: r, col: c });
-      }
-    }
-
-    if (deltas.length === 0) return;
-
-    this.selection = { start: { ...tgt.start }, end: { ...tgt.end } };
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, changed);
-    this.emit({ type: "cells", affectedCells: affected });
+    clipboardOps.fillRange(this.ctx, sourceRange, targetRange);
   }
 
   setColumnWidth(col: number, width: number): void {
@@ -1323,78 +870,7 @@ export class WorkbookStore {
   }
 
   moveRange(source: CellRange, destTopLeft: CellCoord): void {
-    const sheet = this.getActiveSheet();
-    const src = normalizeRange(source);
-    const rows = src.end.row - src.start.row + 1;
-    const cols = src.end.col - src.start.col + 1;
-    const destRow = clamp(destTopLeft.row, 0, Math.max(0, sheet.rowCount - rows));
-    const destCol = clamp(destTopLeft.col, 0, Math.max(0, sheet.colCount - cols));
-    if (destRow === src.start.row && destCol === src.start.col) return;
-
-    const beforeSel = this.captureSelection();
-    const snapshot: Array<Array<CellData | undefined>> = [];
-    for (let r = 0; r < rows; r++) {
-      const rowList: Array<CellData | undefined> = [];
-      for (let c = 0; c < cols; c++) {
-        rowList.push(cloneCell(getCell(sheet, src.start.row + r, src.start.col + c)));
-      }
-      snapshot.push(rowList);
-    }
-
-    const touched = new Map<string, { row: number; col: number; before: CellData | undefined }>();
-    const recordBefore = (r: number, c: number): void => {
-      const key = `${r},${c}`;
-      if (!touched.has(key)) {
-        touched.set(key, { row: r, col: c, before: cloneCell(getCell(sheet, r, c)) });
-      }
-    };
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        recordBefore(src.start.row + r, src.start.col + c);
-        setCell(sheet, src.start.row + r, src.start.col + c, undefined);
-      }
-    }
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const nr = destRow + r;
-        const nc = destCol + c;
-        recordBefore(nr, nc);
-        setCell(sheet, nr, nc, cloneCell(snapshot[r]?.[c]));
-      }
-    }
-
-    const deltas: CellDelta[] = [];
-    const changed: CellRefKey[] = [];
-    for (const item of touched.values()) {
-      const after = cloneCell(getCell(sheet, item.row, item.col));
-      if (cellsEqual(item.before, after)) continue;
-      deltas.push({
-        sheetId: sheet.id,
-        row: item.row,
-        col: item.col,
-        before: item.before,
-        after,
-      });
-      changed.push({ sheetId: sheet.id, row: item.row, col: item.col });
-    }
-
-    if (deltas.length === 0) return;
-
-    this.activeCell = { row: destRow, col: destCol };
-    this.selection = {
-      start: { row: destRow, col: destCol },
-      end: { row: destRow + rows - 1, col: destCol + cols - 1 },
-    };
-    this.history.push({
-      kind: "cells",
-      deltas,
-      beforeSelection: beforeSel,
-      afterSelection: this.captureSelection(),
-    });
-    this.dirty = true;
-    const affected = this.engine.invalidateCells(this.workbook, changed);
-    this.emit({ type: "cells", affectedCells: affected });
+    clipboardOps.moveRange(this.ctx, source, destTopLeft);
   }
 
   sortByColumn(
@@ -1699,39 +1175,4 @@ export class WorkbookStore {
     };
     this.clampSelection();
   }
-}
-
-function cloneCell(cell: CellData | undefined): CellData | undefined {
-  return cell ? structuredClone(cell) : undefined;
-}
-
-function cellsEqual(
-  a: CellData | undefined,
-  b: CellData | undefined,
-): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-function clamp(n: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, n));
-}
-
-function mod(n: number, m: number): number {
-  return ((n % m) + m) % m;
-}
-
-function detectNumericStep(cells: Array<CellData | undefined>): number | null {
-  if (cells.length < 2) return null;
-  const nums: number[] = [];
-  for (const c of cells) {
-    if (!c || c.f !== undefined || typeof c.v !== "number") return null;
-    nums.push(c.v);
-  }
-  const step = nums[1]! - nums[0]!;
-  for (let i = 2; i < nums.length; i++) {
-    if (Math.abs(nums[i]! - nums[i - 1]! - step) > 1e-9) return null;
-  }
-  return step;
 }
