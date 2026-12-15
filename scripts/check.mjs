@@ -12,6 +12,7 @@ const steps = [
   ["run", "build"],
   ["run", "check:css"],
   ["run", "check:i18n"],
+  ["run", "check:lines"],
   ["run", "check:size"],
 ];
 

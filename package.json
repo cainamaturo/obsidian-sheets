@@ -14,6 +14,7 @@
     "check:css": "node scripts/check-css.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "sync:i18n": "node scripts/sync-i18n.mjs",
+    "check:lines": "node scripts/check-lines.mjs",
     "check:size": "node scripts/check-size.mjs",
     "check": "node scripts/check.mjs",
     "deploy:test": "node scripts/deploy-test-vault.mjs",
