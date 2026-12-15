@@ -1,5 +1,4 @@
 import {
-  formatCellValue,
   resolveEffectiveFormat,
   type FormatOptions,
 } from "../format/formatter";
@@ -60,7 +59,6 @@ import {
   serializeSheetMerges,
 } from "../model/merges";
 import {
-  isCellError,
   type BorderEdge,
   type BorderStyleKind,
   type CellAlign,
@@ -75,49 +73,28 @@ import {
   type SheetData,
   type WorkbookData,
 } from "../model/types";
+import type { StoreContext } from "./context";
+import * as queryOps from "./ops/query";
+import * as selectionOps from "./ops/selection";
+import type {
+  BorderPreset,
+  InternalClipboardBlock,
+  MergeMode,
+  SelectionSummary,
+  StoreEvent,
+  StoreEventType,
+  StoreListener,
+} from "./types";
 
-export type BorderPreset =
-  | "all"
-  | "inner"
-  | "horizontal"
-  | "vertical"
-  | "outer"
-  | "left"
-  | "top"
-  | "right"
-  | "bottom"
-  | "clear";
-
-export type MergeMode = "all" | "horizontal" | "vertical";
-
-export type StoreEventType =
-  | "cells"
-  | "selection"
-  | "structure"
-  | "sheet"
-  | "reset";
-
-export interface StoreEvent {
-  type: StoreEventType;
-  affectedCells?: CellRefKey[];
-}
-
-export type StoreListener = (event: StoreEvent) => void;
-
-export interface SelectionSummary {
-  count: number;
-  numericCount: number;
-  sum: number;
-  average: number;
-  min: number;
-  max: number;
-}
-
-export interface InternalClipboardBlock {
-  rows: number;
-  cols: number;
-  cells: Array<Array<CellData | undefined>>;
-}
+export type {
+  BorderPreset,
+  InternalClipboardBlock,
+  MergeMode,
+  SelectionSummary,
+  StoreEvent,
+  StoreEventType,
+  StoreListener,
+} from "./types";
 
 export class WorkbookStore {
   private workbook: WorkbookData;
@@ -131,12 +108,36 @@ export class WorkbookStore {
     end: { row: 0, col: 0 },
   };
   private dirty = false;
+  private readonly ctx: StoreContext;
 
   constructor(workbook: WorkbookData, rateProvider?: ExchangeRateProvider) {
     this.workbook = workbook;
     this.engine.setExchangeRateProvider(rateProvider);
     this.ensureActiveSheet();
     this.engine.rebuild(this.workbook);
+    this.ctx = {
+      getWorkbook: () => this.workbook,
+      engine: this.engine,
+      history: this.history,
+      emit: (event) => this.emit(event),
+      markDirty: () => {
+        this.dirty = true;
+      },
+      getActiveSheet: () => this.getActiveSheet(),
+      getActiveCell: () => this.getActiveCell(),
+      getSelection: () => this.getSelection(),
+      getRawSelection: () => this.getRawSelection(),
+      setSelectionRaw: (active, selection) => {
+        this.activeCell = active;
+        this.selection = selection;
+      },
+      captureSelection: () => this.captureSelection(),
+      clampSelection: () => this.clampSelection(),
+      getCellData: (row, col, sheet) => this.getCellData(row, col, sheet),
+      getEvaluatedValue: (row, col, sheet) => this.getEvaluatedValue(row, col, sheet),
+      runStructuralMutation: (fn, eventType, skipFormulaRebuild) =>
+        this.runStructuralMutation(fn, eventType, skipFormulaRebuild),
+    };
   }
 
   recalculateFormulas(): void {
@@ -245,104 +246,23 @@ export class WorkbookStore {
   }
 
   setSelection(active: CellCoord, anchor?: CellCoord): void {
-    const sheet = this.getActiveSheet();
-    const clampedActive = {
-      row: clamp(active.row, 0, sheet.rowCount - 1),
-      col: clamp(active.col, 0, sheet.colCount - 1),
-    };
-    const merges = parseSheetMerges(sheet);
-    if (!anchor) {
-      const hit = findMergeAt(merges, clampedActive.row, clampedActive.col);
-      if (hit) {
-        this.activeCell = { ...hit.start };
-        this.selection = { start: { ...hit.start }, end: { ...hit.end } };
-      } else {
-        this.activeCell = clampedActive;
-        this.selection = { start: { ...clampedActive }, end: { ...clampedActive } };
-      }
-      this.emit({ type: "selection" });
-      return;
-    }
-
-    const clampedAnchor = {
-      row: clamp(anchor.row, 0, sheet.rowCount - 1),
-      col: clamp(anchor.col, 0, sheet.colCount - 1),
-    };
-    const expanded = expandRangeForMerges(merges, {
-      start: clampedAnchor,
-      end: clampedActive,
-    });
-    const activeMerge = findMergeAt(merges, clampedActive.row, clampedActive.col);
-    this.activeCell = activeMerge ? { ...activeMerge.start } : clampedActive;
-    this.selection = expanded;
-    this.emit({ type: "selection" });
+    selectionOps.setSelection(this.ctx, active, anchor);
   }
 
   extendSelectionTo(target: CellCoord): void {
-    const sheet = this.getActiveSheet();
-    const clampedTarget = {
-      row: clamp(target.row, 0, sheet.rowCount - 1),
-      col: clamp(target.col, 0, sheet.colCount - 1),
-    };
-    const merges = parseSheetMerges(sheet);
-    if (merges.length === 0) {
-      this.selection = {
-        start: { ...this.selection.start },
-        end: clampedTarget,
-      };
-    } else {
-      const expanded = expandRangeForMerges(merges, {
-        start: this.activeCell,
-        end: clampedTarget,
-      });
-      this.selection = expanded;
-    }
-    this.emit({ type: "selection" });
+    selectionOps.extendSelectionTo(this.ctx, target);
   }
 
   selectRow(row: number, extend = false): void {
-    const sheet = this.getActiveSheet();
-    const r = clamp(row, 0, sheet.rowCount - 1);
-    if (extend) {
-      this.selection = {
-        start: { row: this.selection.start.row, col: 0 },
-        end: { row: r, col: sheet.colCount - 1 },
-      };
-    } else {
-      this.activeCell = { row: r, col: 0 };
-      this.selection = {
-        start: { row: r, col: 0 },
-        end: { row: r, col: sheet.colCount - 1 },
-      };
-    }
-    this.emit({ type: "selection" });
+    selectionOps.selectRow(this.ctx, row, extend);
   }
 
   selectColumn(col: number, extend = false): void {
-    const sheet = this.getActiveSheet();
-    const c = clamp(col, 0, sheet.colCount - 1);
-    if (extend) {
-      this.selection = {
-        start: { row: 0, col: this.selection.start.col },
-        end: { row: sheet.rowCount - 1, col: c },
-      };
-    } else {
-      this.activeCell = { row: 0, col: c };
-      this.selection = {
-        start: { row: 0, col: c },
-        end: { row: sheet.rowCount - 1, col: c },
-      };
-    }
-    this.emit({ type: "selection" });
+    selectionOps.selectColumn(this.ctx, col, extend);
   }
 
   selectAll(): void {
-    const sheet = this.getActiveSheet();
-    this.selection = {
-      start: { row: 0, col: 0 },
-      end: { row: sheet.rowCount - 1, col: sheet.colCount - 1 },
-    };
-    this.emit({ type: "selection" });
+    selectionOps.selectAll(this.ctx);
   }
 
   setCellRaw(
@@ -1707,87 +1627,11 @@ export class WorkbookStore {
   }
 
   getSelectionSummary(): SelectionSummary {
-    const sheet = this.getActiveSheet();
-    const norm = normalizeRange(this.selection);
-    let count = 0;
-    let numericCount = 0;
-    let sum = 0;
-    let min = Number.POSITIVE_INFINITY;
-    let max = Number.NEGATIVE_INFINITY;
-
-    // Fast path for huge selections: iterate sparse cells inside bounds
-    const area =
-      (norm.end.row - norm.start.row + 1) * (norm.end.col - norm.start.col + 1);
-    if (area > 2000) {
-      for (const addr of Object.keys(sheet.cells)) {
-        const coord = addressToCoord(addr);
-        if (
-          !coord ||
-          coord.row < norm.start.row ||
-          coord.row > norm.end.row ||
-          coord.col < norm.start.col ||
-          coord.col > norm.end.col
-        ) {
-          continue;
-        }
-        const val = this.engine.getValue(sheet, coord.row, coord.col);
-        if (val !== null && val !== "") count++;
-        if (typeof val === "number" && Number.isFinite(val)) {
-          numericCount++;
-          sum += val;
-          if (val < min) min = val;
-          if (val > max) max = val;
-        }
-      }
-    } else {
-      for (let r = norm.start.row; r <= norm.end.row; r++) {
-        for (let c = norm.start.col; c <= norm.end.col; c++) {
-          const val = this.engine.getValue(sheet, r, c);
-          if (val !== null && val !== "") count++;
-          if (typeof val === "number" && Number.isFinite(val)) {
-            numericCount++;
-            sum += val;
-            if (val < min) min = val;
-            if (val > max) max = val;
-          }
-        }
-      }
-    }
-
-    return {
-      count,
-      numericCount,
-      sum,
-      average: numericCount > 0 ? sum / numericCount : 0,
-      min: numericCount > 0 ? min : 0,
-      max: numericCount > 0 ? max : 0,
-    };
+    return queryOps.getSelectionSummary(this.ctx);
   }
 
   findMatches(query: string, formatOptions?: FormatOptions): CellCoord[] {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return [];
-    const sheet = this.getActiveSheet();
-    const matches: CellCoord[] = [];
-
-    for (const [addr, cell] of Object.entries(sheet.cells)) {
-      const coord = addressToCoord(addr);
-      if (!coord) continue;
-      const val = this.engine.getValue(sheet, coord.row, coord.col);
-      const fmt = resolveEffectiveFormat(cell.s, getColumnMeta(sheet, coord.col));
-      const display = isCellError(val)
-        ? val.code
-        : formatCellValue(val, fmt, formatOptions);
-      if (
-        display.toLowerCase().includes(needle) ||
-        (cell.f && cell.f.toLowerCase().includes(needle))
-      ) {
-        matches.push(coord);
-      }
-    }
-
-    matches.sort((a, b) => (a.row !== b.row ? a.row - b.row : a.col - b.col));
-    return matches;
+    return queryOps.findMatches(this.ctx, query, formatOptions);
   }
 
   private runStructuralMutation(
@@ -1830,21 +1674,7 @@ export class WorkbookStore {
   }
 
   private clampSelection(): void {
-    const sheet = this.getActiveSheet();
-    this.activeCell = {
-      row: clamp(this.activeCell.row, 0, sheet.rowCount - 1),
-      col: clamp(this.activeCell.col, 0, sheet.colCount - 1),
-    };
-    this.selection = {
-      start: {
-        row: clamp(this.selection.start.row, 0, sheet.rowCount - 1),
-        col: clamp(this.selection.start.col, 0, sheet.colCount - 1),
-      },
-      end: {
-        row: clamp(this.selection.end.row, 0, sheet.rowCount - 1),
-        col: clamp(this.selection.end.col, 0, sheet.colCount - 1),
-      },
-    };
+    selectionOps.clampSelection(this.ctx);
   }
 
   private captureSelection(): SelectionSnapshot {
