@@ -67,6 +67,21 @@ export default defineConfig([
     },
   },
   {
+    files: ["src/**/*.ts", "tests/**/*.ts"],
+    ignores: ["src/obsidian/internals.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "TSAsExpression > TSAsExpression[typeAnnotation.type='TSUnknownKeyword']",
+          message:
+            "Double casts are only allowed in src/obsidian/internals.ts.",
+        },
+      ],
+    },
+  },
+  {
     files: ["manifest.json"],
     rules: {
       "obsidianmd/validate-manifest": ["error", { checkId: true }],

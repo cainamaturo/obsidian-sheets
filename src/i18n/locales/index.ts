@@ -104,10 +104,28 @@ export function getLocaleMessage(
   return TABLES[locale.toLowerCase()]?.[key];
 }
 
-export const LOCALE_META_RAW = localeMetaJson as unknown as Record<
-  string,
-  LocaleMetaTuple
->;
+function parseLocaleMetaMap(
+  raw: Record<string, (string | number)[]>,
+): Record<string, LocaleMetaTuple> {
+  const out: Record<string, LocaleMetaTuple> = {};
+  for (const [code, entry] of Object.entries(raw)) {
+    const [currency, decimals, csvDelim, decSep, thousandsSep, argSep] = entry;
+    if (
+      typeof currency === "string" &&
+      typeof decimals === "number" &&
+      (csvDelim === "," || csvDelim === ";") &&
+      (decSep === "." || decSep === ",") &&
+      typeof thousandsSep === "string" &&
+      (argSep === "," || argSep === ";")
+    ) {
+      out[code] = [currency, decimals, csvDelim, decSep, thousandsSep, argSep];
+    }
+  }
+  return out;
+}
+
+export const LOCALE_META_RAW: Record<string, LocaleMetaTuple> =
+  parseLocaleMetaMap(localeMetaJson);
 
 export const FORMULA_ALIASES_RAW: Record<string, Record<string, string>> =
   formulaAliasesJson;

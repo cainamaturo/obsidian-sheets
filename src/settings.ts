@@ -409,7 +409,11 @@ export class SheetsSettingTab extends PluginSettingTab {
   override display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    const s = this.plugin.settings as unknown as Record<string, unknown>;
+    const readSetting = (key: string): unknown =>
+      Reflect.get(this.plugin.settings, key);
+    const writeSetting = (key: string, val: unknown): void => {
+      Reflect.set(this.plugin.settings, key, val);
+    };
 
     const asStr = (val: unknown, fallback: string | number = ""): string =>
       typeof val === "string" || typeof val === "number"
@@ -458,16 +462,16 @@ export class SheetsSettingTab extends PluginSettingTab {
 
         if (ctrl.type === "toggle") {
           row.addToggle((tg) =>
-            tg.setValue(Boolean(s[ctrl.key])).onChange((v) => {
-              s[ctrl.key] = v;
+            tg.setValue(Boolean(readSetting(ctrl.key))).onChange((v) => {
+              writeSetting(ctrl.key, v);
               void this.plugin.saveSettings();
             }),
           );
         } else if (ctrl.type === "dropdown") {
           row.addDropdown((dd) => {
             dd.addOptions(ctrl.options);
-            dd.setValue(asStr(s[ctrl.key], ctrl.defaultValue)).onChange((v) => {
-              s[ctrl.key] = v;
+            dd.setValue(asStr(readSetting(ctrl.key), ctrl.defaultValue)).onChange((v) => {
+              writeSetting(ctrl.key, v);
               void this.plugin.saveSettings();
             });
           });
@@ -475,9 +479,9 @@ export class SheetsSettingTab extends PluginSettingTab {
           row.addSlider((sl) =>
             sl
               .setLimits(ctrl.min, ctrl.max, ctrl.step)
-              .setValue(Number(s[ctrl.key] ?? ctrl.defaultValue))
+              .setValue(Number(readSetting(ctrl.key) ?? ctrl.defaultValue))
               .onChange((v) => {
-                s[ctrl.key] = v;
+                writeSetting(ctrl.key, v);
                 void this.plugin.saveSettings();
               }),
           );
@@ -485,16 +489,16 @@ export class SheetsSettingTab extends PluginSettingTab {
           row.addText((tx) =>
             tx
               .setPlaceholder(ctrl.placeholder ?? "")
-              .setValue(asStr(s[ctrl.key], ""))
+              .setValue(asStr(readSetting(ctrl.key), ""))
               .onChange((v) => {
-                s[ctrl.key] = v.trim();
+                writeSetting(ctrl.key, v.trim());
                 void this.plugin.saveSettings();
               }),
           );
         } else if (ctrl.type === "number") {
           row.addText((tx) =>
             tx
-              .setValue(asStr(s[ctrl.key], ctrl.defaultValue))
+              .setValue(asStr(readSetting(ctrl.key), ctrl.defaultValue))
               .onChange((v) => {
                 const n = Number.parseInt(v, 10);
                 if (
@@ -502,7 +506,7 @@ export class SheetsSettingTab extends PluginSettingTab {
                   (ctrl.min === undefined || n >= ctrl.min) &&
                   (ctrl.max === undefined || n <= ctrl.max)
                 ) {
-                  s[ctrl.key] = n;
+                  writeSetting(ctrl.key, n);
                   void this.plugin.saveSettings();
                 }
               }),
