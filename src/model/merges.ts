@@ -25,18 +25,77 @@ export function rangesOverlap(a: CellRange, b: CellRange): boolean {
   );
 }
 
-export function parseSheetMerges(sheet: SheetData): CellRange[] {
-  if (!sheet.merges || sheet.merges.length === 0) return [];
-  const out: CellRange[] = [];
+interface MergeCacheEntry {
+  src: string[] | undefined;
+  rows: number;
+  cols: number;
+  parsed: CellRange[];
+  cellMap: Map<string, CellRange>;
+}
+
+const EMPTY_MERGE_MAP = new Map<string, CellRange>();
+const mergeCache = new WeakMap<SheetData, MergeCacheEntry>();
+
+function getMergeCacheEntry(sheet: SheetData): MergeCacheEntry {
+  const existing = mergeCache.get(sheet);
+  if (
+    existing &&
+    existing.src === sheet.merges &&
+    existing.rows === sheet.rowCount &&
+    existing.cols === sheet.colCount
+  ) {
+    return existing;
+  }
+
+  if (!sheet.merges || sheet.merges.length === 0) {
+    const empty: MergeCacheEntry = {
+      src: sheet.merges,
+      rows: sheet.rowCount,
+      cols: sheet.colCount,
+      parsed: [],
+      cellMap: EMPTY_MERGE_MAP,
+    };
+    mergeCache.set(sheet, empty);
+    return empty;
+  }
+
+  const parsed: CellRange[] = [];
+  const cellMap = new Map<string, CellRange>();
   for (const raw of sheet.merges) {
-    const parsed = parseRangeAddress(raw);
-    if (!parsed) continue;
-    const n = normalizeRange(parsed);
+    const p = parseRangeAddress(raw);
+    if (!p) continue;
+    const n = normalizeRange(p);
     if (n.start.row === n.end.row && n.start.col === n.end.col) continue;
     if (n.end.row >= sheet.rowCount || n.end.col >= sheet.colCount) continue;
-    out.push(n);
+    parsed.push(n);
+    for (let r = n.start.row; r <= n.end.row; r++) {
+      for (let c = n.start.col; c <= n.end.col; c++) {
+        cellMap.set(`${r},${c}`, n);
+      }
+    }
   }
-  return out;
+
+  const entry: MergeCacheEntry = {
+    src: sheet.merges,
+    rows: sheet.rowCount,
+    cols: sheet.colCount,
+    parsed,
+    cellMap,
+  };
+  mergeCache.set(sheet, entry);
+  return entry;
+}
+
+export function parseSheetMerges(sheet: SheetData): CellRange[] {
+  return getMergeCacheEntry(sheet).parsed;
+}
+
+export function getCachedMergeAt(
+  sheet: SheetData,
+  row: number,
+  col: number,
+): CellRange | undefined {
+  return getMergeCacheEntry(sheet).cellMap.get(`${row},${col}`);
 }
 
 export function serializeSheetMerges(merges: CellRange[]): string[] | undefined {

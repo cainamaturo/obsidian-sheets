@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createEmptyWorkbook, serializeWorkbook } from "../../src/model/document";
+import { getCachedMergeAt, parseSheetMerges } from "../../src/model/merges";
 import { parseWorkbookJson } from "../../src/model/schema";
 import { WorkbookStore } from "../../src/state/store";
 
@@ -132,5 +133,58 @@ describe("merged cells", () => {
     // Frozen-seam check still takes precedence over data-loss warning
     store.setFrozen(1, undefined);
     expect(store.checkMergeRange("all", range)).toBe("frozen-seam");
+  });
+
+  it("caches parsed merges per sheet reference and invalidates when replaced by store mutations", () => {
+    const store = new WorkbookStore(createEmptyWorkbook({ rowCount: 10, colCount: 6 }));
+    const sheet = store.getActiveSheet();
+
+    const first = parseSheetMerges(sheet);
+    const second = parseSheetMerges(sheet);
+    expect(first).toBe(second);
+
+    const prevRef = sheet.merges;
+    expect(
+      store.mergeRange("all", { start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }),
+    ).toBe("ok");
+    expect(sheet.merges).not.toBe(prevRef);
+
+    const third = parseSheetMerges(sheet);
+    expect(third).not.toBe(first);
+    expect(third).toEqual([{ start: { row: 0, col: 0 }, end: { row: 1, col: 1 } }]);
+    expect(getCachedMergeAt(sheet, 1, 1)).toEqual({
+      start: { row: 0, col: 0 },
+      end: { row: 1, col: 1 },
+    });
+
+    const refBeforeInsert = sheet.merges;
+    store.insertRows(0, 1);
+    expect(sheet.merges).not.toBe(refBeforeInsert);
+    expect(getCachedMergeAt(sheet, 2, 1)).toEqual({
+      start: { row: 1, col: 0 },
+      end: { row: 2, col: 1 },
+    });
+
+    const refBeforeUnmerge = sheet.merges;
+    expect(store.unmergeRange({ start: { row: 1, col: 0 }, end: { row: 1, col: 0 } })).toBe(true);
+    expect(sheet.merges).not.toBe(refBeforeUnmerge);
+    expect(getCachedMergeAt(sheet, 1, 0)).toBeUndefined();
+  });
+
+  it("handles 2,000 merges and 10,000 cached lookups quickly", () => {
+    const wb = createEmptyWorkbook({ rowCount: 2005, colCount: 6 });
+    const sheet = wb.sheets[0]!;
+    sheet.merges = Array.from({ length: 2000 }, (_, i) => `A${i + 1}:B${i + 1}`);
+
+    const t0 = performance.now();
+    const parsed = parseSheetMerges(sheet);
+    expect(parsed).toHaveLength(2000);
+    for (let i = 0; i < 10_000; i++) {
+      const r = i % 2000;
+      const hit = getCachedMergeAt(sheet, r, 1);
+      expect(hit?.start.row).toBe(r);
+    }
+    const elapsed = performance.now() - t0;
+    expect(elapsed).toBeLessThan(150);
   });
 });

@@ -18,7 +18,7 @@ import {
   setCell,
 } from "../model/document";
 import {
-  findMergeAt,
+  getCachedMergeAt,
   parseSheetMerges,
   rangesOverlap,
 } from "../model/merges";
@@ -205,7 +205,7 @@ export class WorkbookStore {
   }
 
   getMergeAt(row: number, col: number, sheet?: SheetData): CellRange | undefined {
-    return findMergeAt(parseSheetMerges(sheet ?? this.getActiveSheet()), row, col);
+    return getCachedMergeAt(sheet ?? this.getActiveSheet(), row, col);
   }
 
   hasMergeInRange(range?: CellRange): boolean {
