@@ -12,7 +12,7 @@ import { t, type TranslationKey } from "./i18n/index";
 import { getLocaleMeta } from "./i18n/localeMeta";
 import type { CsvDelimiter } from "./io/csv";
 import type SheetsPlugin from "./main";
-import type { ExchangeRateCache } from "./ui/ExchangeRateService";
+import type { ExchangeRateCache } from "./services/ExchangeRateService";
 
 export type RowDensity = "compact" | "comfortable";
 

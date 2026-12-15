@@ -32,7 +32,7 @@ import {
   registerNativeSheetEmbed,
   SheetEmbedChild,
 } from "./ui/EmbedRenderer";
-import { ExchangeRateService } from "./ui/ExchangeRateService";
+import { ExchangeRateService } from "./services/ExchangeRateService";
 import { SheetGraphSync } from "./ui/SheetGraphSync";
 import { SheetView, VIEW_TYPE_SHEET } from "./views/SheetView";
 
