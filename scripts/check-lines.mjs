@@ -9,7 +9,6 @@ const MAX_LINES = 800;
 const CEILINGS = {
   "src/ui/VirtualGrid.ts": 2560,
   "src/views/SheetView.ts": 1005,
-  "src/io/importers.ts": 980,
   "src/ui/SheetToolbar.ts": 893,
 };
 
