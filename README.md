@@ -88,6 +88,14 @@ Sheets works **100% offline** by default and makes **zero unsolicited network re
 - **No vault or user data is ever sent.** No API key or account is required.
 - Fetched rates are cached locally in plugin settings (`data.json`) for 6 hours so sheets continue evaluating offline. You can disable network access completely at any time in **Settings → Sheets → Live exchange rates (FX)**.
 
+## Private API Usage
+
+Three optional conveniences inspect undocumented Obsidian internals (all isolated in [src/obsidian/internals.ts](src/obsidian/internals.ts), feature-detected, wrapped in `try/catch`, and checked against Obsidian 1.16.0):
+
+- `app.embedRegistry` — native `![[file.sheet]]` Live Preview embeds (falls back to a standard `MarkdownPostProcessor` in Reading View if unavailable).
+- `graph` / `localgraph` view internals (`renderer.setData`, `dataEngine`) — displays `.sheet` nodes and links in Graph View (can be toggled off via **Settings → Sheets → Show sheets in graph view (experimental)** and silently no-ops if unavailable).
+- `vault.getConfig("baseFontSizeAction")` — respects Obsidian's *Quick font size adjustment* setting for `Ctrl+Scroll` zoom (defaults to enabled if unavailable).
+
 ## Development
 
 > On Windows PowerShell, use `npm.cmd` and `npx.cmd` if execution policy restricts `npm.ps1`.
