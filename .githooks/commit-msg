@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+msg_file="$1"
+clean_msg=$(tr -d '\r' < "$msg_file")
+subject=$(printf '%s\n' "$clean_msg" | head -n 1)
+
+if printf '%s\n' "$subject" | grep -Eq '^fix(\([^)]*\))?(!)?:'; then
+  if ! git diff --cached --name-only | grep -q '^tests/'; then
+    if ! printf '%s\n' "$clean_msg" | grep -Eq '^No-Test:[[:space:]]+.+'; then
+      echo "ERROR: 'fix:' commits must include a test change in tests/ or a 'No-Test: <reason>' body line." >&2
+      exit 1
+    fi
+  fi
+fi

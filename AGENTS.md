@@ -56,6 +56,6 @@ This runs: `typecheck` -> `lint` -> `test` -> `build` -> `check:css` -> `check:i
 - **Versioning & Changelog:** Follow SemVer `x.x.x` (`major.minor.patch`) in `package.json`, `manifest.json`, and `versions.json`, and keep `CHANGELOG.md` updated (Keep a Changelog format; `.github/workflows/release.yml` extracts the matching `## [<tag>]` section into GitHub Release notes).
 - **Localization discipline:** `src/i18n/locales/en.json` is the single typed source of truth for all UI strings. Whenever adding or changing keys, run `npm.cmd run sync:i18n` and ensure all locale files pass `npm.cmd run check:i18n`. Never store localized formula names in `.sheet` files on disk — always canonicalize to English before saving.
 
-- **Regression discipline:** Any bug fix must include a regression test in `tests/`.
+- **Regression discipline:** Any bug fix must include a regression test in `tests/`. Enforced by `.githooks/commit-msg` on `fix:` commits; for fixes that genuinely cannot be unit-tested (e.g., pure CSS or Obsidian-only UI), add a `No-Test: <reason>` line in the commit body.
 - **Commits:** Write clean, human Conventional Commits (`feat:`, `fix:`, `refactor:`, `style:`, `test:`, `docs:`, `chore:`), one logical change per commit, concise subject + brief *why* body when non-obvious.
 - **Push:** Push verified feature commits to `origin` (`https://github.com/cainamaturo/obsidian-sheets`, branch `main`). Never commit `main.js`, `node_modules/`, or `test/`.
